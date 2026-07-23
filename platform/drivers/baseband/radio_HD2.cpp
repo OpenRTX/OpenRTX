@@ -12,9 +12,9 @@
  *   - opmode / opstatus bookkeeping
  *
  * The RF squelch decision lives in the OpenRTX core (OpMode_FM); this driver
- * surfaces the AT1846S hardware carrier/squelch comparator through the
- * radio_checkRxRfSquelch() hook (steadier than an RSSI threshold), plus a
- * calibrated RSSI and the tone-squelch flag.
+ * surfaces the AT1846S hardware squelch comparator through
+ * radio_checkRxRfSquelch() (CONFIG_RTX_RF_SQUELCH, steadier than an RSSI
+ * threshold), plus the RSSI and the tone-squelch flag.
  *
  * Modeled on platform/drivers/baseband/radio_GDx.cpp (the other
  * AT1846S-direct OpenRTX target).  This FM-only bring-up build strips the DMR
@@ -337,9 +337,9 @@ void radio_updateConfiguration()
         }
 
         /*
-         * Squelch is handled in software by OpMode_FM (RSSI threshold on
-         * radio_getRssi()); the AT1846S internal RSSI squelch (reg 0x49) is
-         * left at its init default rather than driven from config->sqlLevel.
+         * RF squelch comes from the AT1846S squelch comparator (see
+         * radio_checkRxRfSquelch()); its thresholds (reg 0x49) stay at the
+         * init value rather than following config->sqlLevel.
          */
     }
 
@@ -355,6 +355,11 @@ void radio_updateConfiguration()
 rssi_t radio_getRssi()
 {
     return static_cast<rssi_t>(at1846s.readRSSI());
+}
+
+bool radio_checkRxRfSquelch()
+{
+    return at1846s.rxSquelchOpen();
 }
 
 enum opstatus radio_getStatus()
