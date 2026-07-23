@@ -72,7 +72,7 @@ set(ORTX_HD2
     ${ORTX}/platform/drivers/display/ST7735S_HD2.c
     ${ORTX}/platform/drivers/keyboard/keyboard_HD2.c
     ${ORTX}/platform/drivers/backlight/backlight_HD2.c
-    ${ORTX}/platform/drivers/GPIO/gpio_hrc7000.c
+    ${ORTX}/platform/drivers/GPIO/gpio_hrc7000.cpp
     ${ORTX}/platform/mcu/HR_C7000/drivers/rtc_hd2.c
     ${ORTX}/platform/mcu/HR_C7000/drivers/i2c_hrc7000.c
     ${ORTX}/platform/drivers/ADC/adcHrc7000.c
