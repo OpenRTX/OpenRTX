@@ -34,6 +34,9 @@ extern "C" {
 #define CONFIG_GPS
 #define CONFIG_NMEA_RBUF_SIZE 512
 
+/* AT1846S on-chip squelch comparator drives the FM RF squelch */
+#define CONFIG_RTX_RF_SQUELCH
+
 /* On-chip ADC channels (HR_C7000 ADC block). */
 enum AdcChannels {
     ADC_VBAT_CH = 2, /* battery pack, read through a 1:3 divider */

@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "rtx/rtx.h"
+#include "hwconfig.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,6 +57,19 @@ void radio_setOpmode(const enum opmode mode);
  * code is present alongside the carrier.
  */
 bool radio_checkRxDigitalSquelch();
+
+#ifdef CONFIG_RTX_RF_SQUELCH
+/**
+ * Get the RF squelch state from the transceiver's own squelch comparator.
+ * Provided by targets defining CONFIG_RTX_RF_SQUELCH, whose transceiver has
+ * a hardware carrier/squelch detector (with its own hysteresis) steadier than
+ * thresholding the RSSI; on the other targets OpMode_FM thresholds
+ * radio_getRssi() instead.
+ *
+ * @return true if the RF squelch is open.
+ */
+bool radio_checkRxRfSquelch();
+#endif
 
 /**
  * Enable AF output towards the speakers.

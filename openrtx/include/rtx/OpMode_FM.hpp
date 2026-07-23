@@ -77,6 +77,15 @@ public:
 
 private:
 
+    /**
+     * Compute the RF squelch state by thresholding the RSSI against the
+     * configured squelch level, with hysteresis.
+     *
+     * @param status: current RTX status.
+     * @return true if the RF squelch is open.
+     */
+    bool checkRxSquelch(const rtxStatus_t *const status);
+
     bool   rfSqlOpen;   ///< Flag for RF squelch status (analog squelch).
     bool   sqlOpen;     ///< Flag for squelch status.
     bool   enterRx;     ///< Flag for RX management.

@@ -79,14 +79,11 @@ void OpMode_FM::update(rtxStatus_t *const status, const bool newCfg)
     if(status->opStatus == RX)
     {
         // RF squelch mechanism
-        // This turns squelch (0 to 15) into RSSI (-127.0dbm to -61dbm)
-        rssi_t squelch = -127 + (status->sqlLevel * 66) / 15;
-        rssi_t rssi    = rtx_getRssi();
-
-        // Provide a bit of hysteresis, only change state if the RSSI has
-        // moved more than 1dBm on either side of the current squelch setting.
-        if((rfSqlOpen == false) && (rssi > (squelch + 1))) rfSqlOpen = true;
-        if((rfSqlOpen == true)  && (rssi < (squelch - 1))) rfSqlOpen = false;
+        #ifdef CONFIG_RTX_RF_SQUELCH
+        rfSqlOpen = radio_checkRxRfSquelch();
+        #else
+        rfSqlOpen = checkRxSquelch(status);
+        #endif
 
         // Local flags for current RF and tone squelch status
         bool rfSql   = ((status->rxToneEn == 0) && (rfSqlOpen == true));
@@ -177,4 +174,18 @@ void OpMode_FM::update(rtxStatus_t *const status, const bool newCfg)
 bool OpMode_FM::rxSquelchOpen()
 {
     return sqlOpen;
+}
+
+bool OpMode_FM::checkRxSquelch(const rtxStatus_t *const status)
+{
+    // This turns squelch (0 to 15) into RSSI (-127.0dbm to -61dbm)
+    rssi_t squelch = -127 + (status->sqlLevel * 66) / 15;
+    rssi_t rssi    = rtx_getRssi();
+
+    // Provide a bit of hysteresis, only change state if the RSSI has
+    // moved more than 1dBm on either side of the current squelch setting.
+    if((rfSqlOpen == false) && (rssi > (squelch + 1))) return true;
+    if((rfSqlOpen == true)  && (rssi < (squelch - 1))) return false;
+
+    return rfSqlOpen;
 }
