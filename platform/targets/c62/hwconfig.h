@@ -23,7 +23,12 @@ extern "C" {
 #define CONFIG_SCREEN_WIDTH DT_PROP(DISPLAY, width)
 #define CONFIG_SCREEN_HEIGHT DT_PROP(DISPLAY, height)
 
+/* The ST7735R takes RGB565 pixels with the high byte first */
 #define CONFIG_PIX_FMT_RGB565
+#define CONFIG_PIX_FMT_RGB565_BE
+
+/* Framebuffer in PSRAM, to save SRAM */
+#define CONFIG_FB_SECTION ".psram_section"
 
 /* Screen has adjustable brightness */
 #define CONFIG_SCREEN_BRIGHTNESS
@@ -47,6 +52,7 @@ extern const struct gpio_dt_spec button_ptt;
 extern const struct gpio_dt_spec led_white;
 extern const struct gpio_dt_spec led_green;
 extern const struct gpio_dt_spec led_keyboard;
+extern const struct pwm_dt_spec pwm_lcd_backlight;
 extern const struct device *adc_dev;
 
 #ifdef __cplusplus
