@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright 2020-2026 OpenRTX Contributors
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+#
+# Options of the Retevis C62 board. Zephyr sources Kconfig.board inside the
+# board selection choice, where an option would be an alternative to the
+# board itself.
+#
+
+if BOARD_C62
+
+menu "DSP Manipulation"
+
+config LSF_DSP
+	bool "DSP Manipulation"
+	default y
+	select FLASH
+	select FLASH_MAP
+
+if LSF_DSP
+
+DT_CHOSEN_LSF_DSP_FIRMWARE := lsf,dsp-firmware
+
+config LSF_DSP_LOAD_ON_BOOT
+	bool "Load DSP firmware on boot"
+	default y
+	depends on $(dt_chosen_enabled,$(DT_CHOSEN_LSF_DSP_FIRMWARE))
+
+endif # LSF_DSP
+
+endmenu
+
+endif # BOARD_C62

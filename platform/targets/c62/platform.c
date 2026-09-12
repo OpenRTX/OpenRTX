@@ -11,13 +11,15 @@
 #include <zephyr/devicetree.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/adc.h>
-#include <zephyr/logging/log.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/reboot.h>
 #include <interfaces/audio.h>
 #include <interfaces/nvmem.h>
 #include "drivers/SPI/spi_zephyr.h"
+#include "mcu/CSK6011B/drivers/lsf_controller.h"
+#include "mcu/CSK6011B/drivers/lsf_dsp.h"
 
 static const hwInfo_t hwInfo = {
     .name = "c62",
@@ -32,10 +34,40 @@ static const hwInfo_t hwInfo = {
 
 // ADC
 #define ADC_RAW_CHARGING_THRESHOLD 2100
+#define BAT_DET_SETTLE_MS 10 // Measured: settles to 1 LSB in 5 ms
 #define ADC_NUM_CHANNELS 2
 #define ADC_RESOLUTION 11
 static int32_t adc_vref = 0;
 static bool is_battery_charging = false;
+
+PINCTRL_DT_DEFINE(DT_NODELABEL(adc0));
+PINCTRL_DT_DEFINE(DT_CHOSEN(zephyr_console));
+
+/**
+ * Re-apply what the DSP firmware overwrites when it starts and sets up audio:
+ * the battery ADC pins, which also read the power knob, and the console pins
+ * and UART settings. Then wait for the battery reading to settle.
+ */
+static void restore_dsp_overwrites(void)
+{
+    const struct device *console = DEVICE_DT_GET(DT_CHOSEN(zephyr_console));
+    struct uart_config config;
+
+    int adc = pinctrl_apply_state(PINCTRL_DT_DEV_CONFIG_GET(DT_NODELABEL(adc0)),
+                                  PINCTRL_STATE_DEFAULT);
+    int pins = pinctrl_apply_state(
+        PINCTRL_DT_DEV_CONFIG_GET(DT_CHOSEN(zephyr_console)),
+        PINCTRL_STATE_DEFAULT);
+    /* The driver keeps its configuration, which the DSP leaves alone */
+    int uart = uart_config_get(console, &config);
+    if (uart == 0)
+        uart = uart_configure(console, &config);
+    if ((adc != 0) || (pins != 0) || (uart != 0))
+        printk("Restore after DSP start failed: adc=%d pins=%d uart=%d\n", adc,
+               pins, uart);
+
+    sleepFor(0, BAT_DET_SETTLE_MS);
+}
 
 static int battery_init(void)
 {
@@ -43,16 +75,6 @@ static int battery_init(void)
         printk("ADC device not ready\n");
         return -ENODEV;
     }
-
-    /* Apply pin configuration for ADC pins
-       because it is overwritten by DSP firmware execution,
-       we need to re-apply it here */
-    struct adc_csk6_cfg {
-        uint8_t pin;
-        const struct pinctrl_dev_config *pcfg;
-    };
-    const struct adc_csk6_cfg *config = adc_dev->config;
-    pinctrl_apply_state(config->pcfg, PINCTRL_STATE_DEFAULT);
 
     // Configure ADC channel
     struct adc_channel_cfg channel_cfg = {
@@ -94,7 +116,7 @@ void platform_init()
     gpio_pin_configure_dt(&led_green, GPIO_OUTPUT_INACTIVE);
     gpio_pin_configure_dt(&led_keyboard, GPIO_OUTPUT_INACTIVE);
 
-    /* Init ADC for Battery reading */
+    /* Init ADC for Battery reading: without it the power knob can't be read */
     if (battery_init() != 0)
         printk("Battery ADC init failed, the radio can't turn on\n");
 
@@ -113,8 +135,21 @@ void platform_init()
     if (bk4819_init(&c62_bk4819) != 0)
         printk("BK4819 init failed\n");
 
-    /* Initialise audio */
-    audio_init();
+    /*
+     * Start the DSP only now, after the BK4819 microphone input has settled.
+     * It changes pins while it starts and sets up audio: restore them after
+     * audio_init(). Nothing reads the battery ADC before then.
+     */
+    lsfDsp_init();
+    int ret = lsfController_init();
+
+    /* Initialise audio, which runs on the DSP */
+    if (ret == 0)
+        audio_init();
+
+    restore_dsp_overwrites();
+    if (ret != 0)
+        printk("DSP start failed, no audio: %d\n", ret);
 }
 
 void platform_terminate()
@@ -122,10 +157,14 @@ void platform_terminate()
     /*
      * C62 does not have a proper power on/off mechanism and the MCU is
      * always powered. Thus, for turn off, perform a system reset.
+     *
+     * With the charger connected the chip stays powered through the reset:
+     * stop the DSP and reset the peripherals along with the core, or the
+     * DSP's UART interrupt halts the next boot.
      */
-    NVIC_SystemReset();
-    while (1)
-        ;
+    audio_terminate();
+    lsfDsp_terminate();
+    sys_reboot(SYS_REBOOT_COLD);
 }
 
 /**
