@@ -14,6 +14,7 @@
 #include "drivers/GPIO/gpio_bk4819.h"
 #include "drivers/GPIO/gpio_zephyr.h"
 #include "drivers/SPI/spi_zephyr.h"
+#include "drivers/audio/csk6_codec.h"
 
 GPIO_ZEPHYR_DEVICE_DEFINE(GpioA, gpioa)
 GPIO_ZEPHYR_DEVICE_DEFINE(GpioB, gpiob)
@@ -46,6 +47,29 @@ const struct BK4819 c62_bk4819 = {
 
 GPIO_BK4819_DEVICE_DEFINE(c62_bk4819_gpio, c62_bk4819)
 
+/*
+ * Gains measured on the bench, https://github.com/OpenRTX/OpenRTX/pull/540:
+ * the microphone 10 dB down brings FM TX to within 1 dB of the stock
+ * firmware, and the TX DAC at -18 dB keeps the M17 symbol levels apart
+ * (outer/inner 2.97). The RX ADC and the speaker keep the levels the DSP
+ * firmware had, its DAC default being -6 dB. The TX DAC sets the level into
+ * the BK4819 mic input for both FM and M17; never above 0 dB.
+ */
+const struct csk6codecCfg c62_codecCfg = {
+    .adcLeft = { .analog = 6, .digital = 10 },   // Microphone
+    .adcRight = { .analog = 6, .digital = 20 },  // BK4819 RX audio
+    .dacLeft = { .analog = -6, .digital = 0 },   // Speaker
+    .dacRight = { .analog = -18, .digital = 0 }, // BK4819 TX audio
+    .micSpkChannel = 0,
+    .rtxChannel = 1,
+    // M17 demodulates the received baseband, down to its low frequencies
+    .bypassHpf2 = true,
+};
+
+const struct gpio_dt_spec speaker_enable =
+    GPIO_DT_SPEC_GET(DT_PATH(gpio_controls, speaker_enable), gpios);
+const struct gpio_dt_spec dtmf_enable =
+    GPIO_DT_SPEC_GET(DT_PATH(gpio_controls, dtmf_enable), gpios);
 const struct gpio_dt_spec button_ptt =
     GPIO_DT_SPEC_GET_OR(DT_NODELABEL(button_ptt), gpios, { 0 });
 const struct gpio_dt_spec led_white = GPIO_DT_SPEC_GET(DT_ALIAS(ledwhite),

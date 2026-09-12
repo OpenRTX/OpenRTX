@@ -59,6 +59,11 @@ extern const struct gpioDev GpioB;
 extern const struct BK4819 c62_bk4819;
 extern const struct gpioDev c62_bk4819_gpio;
 
+/* CSK6 codec gains: mic and speaker on the left, BK4819 on the right */
+extern const struct csk6codecCfg c62_codecCfg;
+
+extern const struct gpio_dt_spec speaker_enable;
+extern const struct gpio_dt_spec dtmf_enable;
 extern const struct gpio_dt_spec button_ptt;
 extern const struct gpio_dt_spec led_white;
 extern const struct gpio_dt_spec led_green;
