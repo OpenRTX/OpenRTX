@@ -23,7 +23,7 @@
  * channels the board configuration gives the microphone/speaker and the radio:
  *   capture: microphone, radio -> application buffers or FM queues
  *   playback: application buffers or FM queues -> speaker, radio
- * Application streams run at the 48 kHz transport rate.
+ * Application rates use sample selection/repetition without filtering.
  * Streams are circular and run continuously; callers process the idle half
  * between boundary notifications. FM routes have no application buffer and use
  * queues. The worker sleeps while nothing is captured or played.
@@ -115,6 +115,7 @@ struct endpoint {
     size_t channel;        ///< Codec channel: SINK_* or SOURCE_* value
     uint32_t boundaries;   ///< Completed halves
     uint32_t observed;     ///< Last boundary acknowledged by sync()
+    uint32_t divisor;      ///< 48 kHz samples per application sample
     int32_t error;         ///< Error that stopped the stream, or 0
     bool input;            ///< Capture endpoint
     bool busy;             ///< A sync/stop callback is waiting on it
@@ -123,12 +124,14 @@ struct endpoint {
 
 struct inputState {
     struct endpoint endpoint; ///< Stream state
+    uint32_t phase;           ///< 48 kHz samples since the last one kept
 };
 
 struct outputState {
     int64_t deadline;           ///< Drain end, or 0 until it is estimated
     struct endpoint endpoint;   ///< Stream state
     struct sampleQueue fmQueue; ///< FM passthrough samples
+    uint32_t phase;             ///< Repeats of the current sample played
     bool draining;              ///< Last block sent, waiting for the DAC
 };
 
@@ -656,8 +659,9 @@ static void inputAdvance(struct endpoint *ep, size_t count)
 }
 
 /**
- * Hand 48 kHz samples to an input stream. Copies a run up to each block
- * boundary.
+ * Hand 48 kHz samples to an input stream, keeping every divisor-th sample.
+ * Copies a run up to each block boundary. The phase persists across DSP
+ * frames.
  *
  * @param in: input stream.
  * @param src: first sample.
@@ -671,14 +675,18 @@ static void captureToStream(struct inputState *in, const int16_t *src,
     if (!endpointActive(ep))
         return;
 
-    while ((count > 0) && endpointActive(ep)) {
-        size_t run = MIN(count, blockRemaining(ep));
+    const uint32_t divisor = ep->divisor;
+    size_t next = (divisor - in->phase) % divisor; /* First sample kept */
+    in->phase = (in->phase + count) % divisor;
+
+    while ((next < count) && endpointActive(ep)) {
+        size_t run = MIN(DIV_ROUND_UP(count - next, divisor),
+                         blockRemaining(ep));
         stream_sample_t *dst = &ep->ctx->buffer[ep->position];
         for (size_t i = 0; i < run; i++)
-            dst[i] = src[i * stride];
+            dst[i] = src[(next + i * divisor) * stride];
 
-        src += run * stride;
-        count -= run;
+        next += run * divisor;
         inputAdvance(ep, run);
     }
 }
@@ -775,19 +783,22 @@ static bool captureFrame(AudioRecord *rec)
 }
 
 /**
- * Move an output endpoint past the samples just played. At a block boundary
- * either notify the caller and wrap around, or, for the last block of a
- * stopping stream, start draining.
+ * Move an output endpoint past the samples just played, each application
+ * sample being repeated divisor times. At a block boundary either notify the
+ * caller and wrap around, or, for the last block of a stopping stream, start
+ * draining.
  *
  * @param out: output stream.
- * @param count: samples played, up to the next block boundary.
+ * @param count: 48 kHz samples played, up to the next block boundary.
  */
 static void outputAdvance(struct outputState *out, size_t count)
 {
     struct endpoint *ep = &out->endpoint;
+    const size_t repeats = out->phase + count;
 
-    ep->position += count;
-    if ((ep->position % blockSamples(ep->ctx)) != 0)
+    ep->position += repeats / ep->divisor;
+    out->phase = repeats % ep->divisor;
+    if ((out->phase != 0) || (ep->position % blockSamples(ep->ctx) != 0))
         return;
 
     if (ep->stop) {
@@ -800,7 +811,8 @@ static void outputAdvance(struct outputState *out, size_t count)
 }
 
 /**
- * Play an application stream. Copies a run up to each block boundary.
+ * Play an application stream, repeating each sample to reach 48 kHz. Copies
+ * a run up to each block boundary.
  *
  * @param out: output stream.
  * @param dst: first sample to write.
@@ -816,10 +828,18 @@ static size_t playStream(struct outputState *out, int16_t *dst, size_t stride,
     size_t done = 0;
 
     while ((done < count) && endpointActive(ep) && !out->draining) {
-        size_t run = MIN(count - done, blockRemaining(ep));
+        const uint32_t divisor = ep->divisor;
+        size_t left = blockRemaining(ep) * divisor - out->phase;
+        size_t run = MIN(count - done, left);
         const stream_sample_t *src = &ep->ctx->buffer[ep->position];
-        for (size_t i = 0; i < run; i++)
-            dst[(done + i) * stride] = src[i];
+        uint32_t phase = out->phase;
+        for (size_t i = 0; i < run; i++) {
+            dst[(done + i) * stride] = *src;
+            if (++phase == divisor) {
+                phase = 0;
+                src++;
+            }
+        }
 
         outputAdvance(out, run);
         done += run;
@@ -1164,7 +1184,7 @@ int csk6codec_setRoute(enum AudioSource source, enum AudioSink sink,
 
 /**
  * Check a stream's channel, buffer and sample rate. Supports circular double
- * buffers at 48 kHz.
+ * buffers at 8, 16, 24 and 48 kHz.
  */
 static bool streamValid(uint8_t channel, const struct streamCtx *ctx)
 {
@@ -1175,7 +1195,15 @@ static bool streamValid(uint8_t channel, const struct streamCtx *ctx)
     if ((ctx->bufMode != BUF_CIRC_DOUBLE) || ((ctx->bufSize % 2) != 0))
         return false;
 
-    return ctx->sampleRate == DSP_SAMPLE_RATE;
+    switch (ctx->sampleRate) {
+        case 8000:
+        case 16000:
+        case 24000:
+        case DSP_SAMPLE_RATE:
+            return true;
+        default:
+            return false;
+    }
 }
 
 /**
@@ -1190,9 +1218,13 @@ static void attach(struct endpoint *ep, struct streamCtx *ctx)
     ep->position = 0;
     ep->boundaries = 0;
     ep->observed = 0;
+    ep->divisor = DSP_SAMPLE_RATE / ctx->sampleRate;
 
-    if (!ep->input) {
+    if (ep->input) {
+        inputs[ep->channel].phase = 0;
+    } else {
         struct outputState *out = &outputs[ep->channel];
+        out->phase = 0;
         out->draining = false;
         out->deadline = 0;
     }
