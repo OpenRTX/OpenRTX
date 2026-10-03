@@ -17,6 +17,7 @@
 #include <zephyr/kernel.h>
 #include <interfaces/audio.h>
 #include <interfaces/nvmem.h>
+#include "drivers/SPI/spi_zephyr.h"
 
 static const hwInfo_t hwInfo = {
     .name = "c62",
@@ -106,6 +107,11 @@ void platform_init()
 
     // Enable keyboard backlight
     gpio_pin_set_dt(&led_keyboard, 1);
+
+    /* Initialise BK4819 SPI bus and transceiver */
+    spiZephyr_init(c62_bk4819.spi);
+    if (bk4819_init(&c62_bk4819) != 0)
+        printk("BK4819 init failed\n");
 
     /* Initialise audio */
     audio_init();
@@ -233,6 +239,11 @@ void platform_ledOff(led_t led)
 
 void platform_beepStart(uint16_t freq)
 {
+    /*
+     * No BK4819 beeps: they come out of its AF output, which the speaker
+     * mux doesn't select, and bk4819_beepStart() stops RX until the next
+     * retune.
+     */
     (void)freq;
 }
 

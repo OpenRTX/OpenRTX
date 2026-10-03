@@ -16,14 +16,22 @@ target_sources(app
     ${OPENRTX_ROOT}/platform/targets/c62/platform.c
     ${OPENRTX_ROOT}/platform/targets/c62/hwconfig.c
 
+    ${OPENRTX_ROOT}/platform/drivers/GPIO/gpio_zephyr.c
+    ${OPENRTX_ROOT}/platform/drivers/GPIO/gpio_bk4819.c
+    ${OPENRTX_ROOT}/platform/drivers/SPI/spi_zephyr.c
+    ${OPENRTX_ROOT}/platform/drivers/SPI/spi_zephyr_bus.c
+
+    ${OPENRTX_ROOT}/platform/drivers/baseband/BK4819.c
+
     ${OPENRTX_ROOT}/platform/drivers/NVM/flash_zephyr.c
     ${OPENRTX_ROOT}/platform/drivers/NVM/eeep.c
     ${OPENRTX_ROOT}/platform/drivers/NVM/nvmem_C62.c
     ${OPENRTX_ROOT}/platform/targets/c62/calib_C62.c
     ${OPENRTX_ROOT}/platform/drivers/stubs/cps_io_stub.c
     ${OPENRTX_ROOT}/platform/drivers/display/display_c62.c
-    ${OPENRTX_ROOT}/platform/drivers/stubs/radio_stub.c
+    ${OPENRTX_ROOT}/platform/drivers/baseband/radio_C62.cpp
     ${OPENRTX_ROOT}/platform/drivers/keyboard/keyboard_c62.c
+
     ${OPENRTX_ROOT}/platform/drivers/stubs/audio_stub.c
 )
 

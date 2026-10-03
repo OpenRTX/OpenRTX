@@ -16,6 +16,9 @@
 extern "C" {
 #endif
 
+#include "drivers/baseband/BK4819.h"
+#include "pinmap.h"
+
 /*
  * Display properties are encoded in the devicetree
  */
@@ -48,11 +51,20 @@ enum AdcChannels {
 /* Microphone audio input, set for C62_ADC_MIC_GAIN_D below */
 #define CONFIG_MIC_GAIN 13
 
+/* GPIO controllers, for the pins driven through the gpioPin API */
+extern const struct gpioDev GpioA;
+extern const struct gpioDev GpioB;
+
+/* BK4819 and its GPIOs */
+extern const struct BK4819 c62_bk4819;
+extern const struct gpioDev c62_bk4819_gpio;
+
 extern const struct gpio_dt_spec button_ptt;
 extern const struct gpio_dt_spec led_white;
 extern const struct gpio_dt_spec led_green;
 extern const struct gpio_dt_spec led_keyboard;
 extern const struct pwm_dt_spec pwm_lcd_backlight;
+extern const struct pwm_dt_spec pwm_rf_apc;
 extern const struct device *adc_dev;
 
 #ifdef __cplusplus
