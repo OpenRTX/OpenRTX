@@ -40,6 +40,64 @@ enum {
     BK4819_REG_WRITE = 0,
 };
 
+/* REG_40: TX deviation */
+enum {
+    BK4819_REG40_TX_DEVIATION_ENABLE = BIT(12),
+    BK4819_REG40_TX_DEVIATION_MASK = 0x0fff,
+};
+
+#define BK4819_REG40_TX_DEVIATION(x) ((x) & BK4819_REG40_TX_DEVIATION_MASK)
+
+/* REG_43: RF and AF TX filters, bandwidth mode */
+enum {
+    BK4819_REG43_RF_BW_MASK = 0x7000,
+    BK4819_REG43_RF_BW_WEAK_MASK = 0x0e00,
+    BK4819_REG43_AF_TX_LPF2_BW_MASK = 0x01c0,
+    BK4819_REG43_BW_MODE_MASK = 0x0030,
+    BK4819_REG43_UNDOC3 = BIT(3),
+};
+
+#define BK4819_REG43_RF_BW(x) (((x) << 12) & BK4819_REG43_RF_BW_MASK)
+#define BK4819_REG43_RF_BW_WEAK(x) (((x) << 9) & BK4819_REG43_RF_BW_WEAK_MASK)
+#define BK4819_REG43_AF_TX_LPF2_BW(x) \
+    (((x) << 6) & BK4819_REG43_AF_TX_LPF2_BW_MASK)
+#define BK4819_REG43_BW_MODE(x) (((x) << 4) & BK4819_REG43_BW_MODE_MASK)
+
+/* REG_48: AF RX gains */
+enum {
+    BK4819_REG48_AF_RX_GAIN1_MASK = 0x0c00,
+    BK4819_REG48_AF_RX_GAIN2_MASK = 0x03f0,
+    /*
+     * AF DAC gain, as named by the UV-K5 custom firmware:
+     * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819-regs.h#L32
+     */
+    BK4819_REG48_AF_DAC_GAIN_MASK = 0x000f,
+    /*
+     * Bits 15 to 12, one undocumented field at 11, as the A36Plus init
+     * sequence and the UV-K5 custom firmware set it:
+     * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819.c#L70-L92
+     */
+    BK4819_REG48_UNDOC = 0xb000,
+};
+
+#define BK4819_REG48_AF_RX_GAIN1(x) \
+    (((x) << 10) & BK4819_REG48_AF_RX_GAIN1_MASK)
+#define BK4819_REG48_AF_RX_GAIN2(x) (((x) << 4) & BK4819_REG48_AF_RX_GAIN2_MASK)
+#define BK4819_REG48_AF_DAC_GAIN(x) ((x) & BK4819_REG48_AF_DAC_GAIN_MASK)
+
+/* REG_7D: microphone sensitivity */
+enum {
+    BK4819_REG7D_MIC_GAIN_MASK = 0x001f,
+    /*
+     * Bits 15 to 13, 11, 8 and 6, undocumented: the value the A36Plus init
+     * sequence and the UV-K5 custom firmware write with the mic gain at 0:
+     * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819.c#L68
+     */
+    BK4819_REG7D_UNDOC = 0xe940,
+};
+
+#define BK4819_REG7D_MIC_GAIN(x) ((x) & BK4819_REG7D_MIC_GAIN_MASK)
+
 /**
  * Read a register.
  *
