@@ -374,3 +374,20 @@ TEST_CASE("BK4819 reports CTCSS detection", "[bk4819]")
     chip.regs[0x0c] = 0x0400;
     REQUIRE(bk4819_getCtcss(&dev));
 }
+
+TEST_CASE("BK4819 tone words follow the reference", "[bk4819]")
+{
+    // freq * 10.32444, or 10.48576 for 12.8/19.2/25.6/38.4 MHz, rounded
+    resetChip();
+    bk4819_enableTxTone(&dev, 1750, 40);
+    REQUIRE(chip.regs[0x71] == 18068);
+    REQUIRE(chip.regs[0x70] == (0x8000 | (40 << 8)));
+    REQUIRE((chip.regs[0x30] & 0x0004) == 0); // microphone muted
+
+    bk4819_enableTxTone(&dev25M6, 1750, 40);
+    REQUIRE(chip.regs[0x71] == 18350);
+
+    bk4819_disableTxTone(&dev);
+    REQUIRE((chip.regs[0x70] & 0x8000) == 0);
+    REQUIRE((chip.regs[0x30] & 0x0004) != 0); // microphone back
+}

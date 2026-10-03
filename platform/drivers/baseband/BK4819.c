@@ -90,20 +90,22 @@ static const struct bandwidthFilter bandwidthFilters[] = {
 /*
  * Frequency control words per hertz, by reference: the chip divides 13 and
  * 26 MHz to one internal clock, and 12.8, 19.2, 25.6 and 38.4 MHz to another.
- * From the REG_07 description of the BK4819 Application Note v1.0, page 8:
+ * From the REG_07 and REG_71 descriptions of the BK4819 Application Note
+ * v1.0, pages 8 and 11:
  * https://www.eevblog.com/forum/beginners/bk4819-programming-guide/?action=dlattach&attach=2469533
  */
 struct xtalScale {
     uint32_t ctcss; ///< REG_07 CTC1 word per 0.1 Hz, times 10^6.
+    uint32_t tone;  ///< REG_71 and REG_72 word per Hz, times 10^5.
 };
 
 static const struct xtalScale xtalScales[] = {
-    [BK4819_XTAL_26M] = { .ctcss = 2064888, },
-    [BK4819_XTAL_13M] = { .ctcss = 2064888, },
-    [BK4819_XTAL_25M6] = { .ctcss = 2097152, },
-    [BK4819_XTAL_12M8] = { .ctcss = 2097152, },
-    [BK4819_XTAL_19M2] = { .ctcss = 2097152, },
-    [BK4819_XTAL_38M4] = { .ctcss = 2097152, },
+    [BK4819_XTAL_26M] = { .ctcss = 2064888, .tone = 1032444, },
+    [BK4819_XTAL_13M] = { .ctcss = 2064888, .tone = 1032444, },
+    [BK4819_XTAL_25M6] = { .ctcss = 2097152, .tone = 1048576, },
+    [BK4819_XTAL_12M8] = { .ctcss = 2097152, .tone = 1048576, },
+    [BK4819_XTAL_19M2] = { .ctcss = 2097152, .tone = 1048576, },
+    [BK4819_XTAL_38M4] = { .ctcss = 2097152, .tone = 1048576, },
 };
 
 /**
@@ -118,6 +120,20 @@ static uint16_t ctcssWord(const struct BK4819 *dev, uint16_t freq)
     const uint64_t scale = xtalScales[dev->cfg->xtal].ctcss;
 
     return (freq * scale) / 1000000;
+}
+
+/**
+ * Convert a tone frequency to the tone generator's units, rounded.
+ *
+ * @param dev: BK4819 device.
+ * @param freq: frequency, in Hz.
+ * @return REG_71 or REG_72 value.
+ */
+static uint16_t toneWord(const struct BK4819 *dev, uint16_t freq)
+{
+    const uint64_t scale = xtalScales[dev->cfg->xtal].tone;
+
+    return ((freq * scale) + 50000) / 100000;
 }
 
 /**
@@ -331,6 +347,25 @@ void bk4819_enableTx(const struct BK4819 *dev)
     delayUs(1);
     bk4819_writeReg(dev, 0x30, 0x00); /* reset */
     bk4819_writeReg(dev, 0x30, txPaths);
+}
+
+void bk4819_enableTxTone(const struct BK4819 *dev, uint16_t freq, uint8_t gain)
+{
+    const uint16_t tone = BK4819_REG70_TONE1_ENABLE
+                        | BK4819_REG70_TONE1_GAIN(gain);
+
+    bk4819_writeReg(dev, 0x70, tone);
+    bk4819_writeReg(dev, 0x71, toneWord(dev, freq));
+
+    // Mute the microphone to send only the tone
+    bk4819_maskSetRegister(dev, 0x30, BK4819_REG30_MIC_ADC_ENABLE, 0);
+}
+
+void bk4819_disableTxTone(const struct BK4819 *dev)
+{
+    bk4819_maskSetRegister(dev, 0x70, BK4819_REG70_TONE1_ENABLE, 0);
+    bk4819_maskSetRegister(dev, 0x30, BK4819_REG30_MIC_ADC_ENABLE,
+                           BK4819_REG30_MIC_ADC_ENABLE);
 }
 
 void bk4819_disableRtx(const struct BK4819 *dev)
