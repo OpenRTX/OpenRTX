@@ -170,3 +170,44 @@ TEST_CASE("BK4819 masked writes keep the other bits", "[bk4819]")
     REQUIRE(chip.regs[0x43] == 0xff5f);
     REQUIRE(chip.badFrames == 0);
 }
+
+TEST_CASE("BK4819 TX deviation sets REG_40", "[bk4819]")
+{
+    resetChip();
+    bk4819_setTxDeviation(&dev, true, 0x4d2);
+    REQUIRE(chip.regs[0x40] == 0x14d2);
+
+    bk4819_setTxDeviation(&dev, false, 0x582);
+    REQUIRE(chip.regs[0x40] == 0x0582);
+}
+
+TEST_CASE("BK4819 channel bandwidths match the vendor firmwares", "[bk4819]")
+{
+    // REG_43 values of the stock C62 and UV-K5 firmwares
+    resetChip();
+    bk4819_setBandwidth(&dev, BK4819_BW_12K5);
+    REQUIRE(chip.regs[0x43] == 0x4048);
+
+    bk4819_setBandwidth(&dev, BK4819_BW_25K);
+    REQUIRE(chip.regs[0x43] == 0x3028);
+
+    // and of the UV-K5 custom firmware
+    bk4819_setBandwidth(&dev, BK4819_BW_6K25);
+    REQUIRE(chip.regs[0x43] == 0x3658);
+}
+
+TEST_CASE("BK4819 filter and gain setters change only their fields", "[bk4819]")
+{
+    resetChip(0xffff);
+    bk4819_setRfFilter(&dev, 2, 1);
+    REQUIRE(chip.regs[0x43] == 0xa3ff);
+
+    bk4819_setTxAudioFilter(&dev, 0);
+    REQUIRE(chip.regs[0x43] == 0xa23f);
+
+    bk4819_setRxAudioGain(&dev, 1, 0x3c);
+    REQUIRE(chip.regs[0x48] == 0xf7cf);
+
+    bk4819_setMicGain(&dev, 0x0a);
+    REQUIRE(chip.regs[0x7d] == 0xffea);
+}

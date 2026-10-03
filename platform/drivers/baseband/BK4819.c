@@ -13,6 +13,25 @@
 #include "drivers/baseband/BK4819_priv.h"
 #include "interfaces/delays.h"
 
+/*
+ * REG_43 filters by enum bk4819_bandwidth. 12.5 and 25 kHz are the 0x4048
+ * and 0x3028 of the stock C62 firmware and of the UV-K5 firmware:
+ * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L292-L299
+ * 6.25 kHz is the UV-K5 custom firmware's:
+ * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819.c#L647-L660
+ */
+struct bandwidthFilter {
+    uint8_t rfBw;     ///< RX RF filter bandwidth.
+    uint8_t rfBwWeak; ///< RX RF filter bandwidth on weak signals.
+    uint8_t txLpf2Bw; ///< TX audio LPF2 bandwidth.
+};
+
+static const struct bandwidthFilter bandwidthFilters[] = {
+    [BK4819_BW_12K5] = { .rfBw = 4, .rfBwWeak = 0, .txLpf2Bw = 1, },
+    [BK4819_BW_6K25] = { .rfBw = 3, .rfBwWeak = 3, .txLpf2Bw = 1, },
+    [BK4819_BW_25K] = { .rfBw = 3, .rfBwWeak = 0, .txLpf2Bw = 0, },
+};
+
 /**
  * Read a register. The caller holds the SPI bus.
  *
@@ -87,4 +106,64 @@ void bk4819_maskSetRegister(const struct BK4819 *dev, uint8_t reg,
     uint16_t current = readReg(dev, reg);
     writeReg(dev, reg, (current & ~mask) | (value & mask));
     spi_release(dev->spi);
+}
+
+void bk4819_setTxDeviation(const struct BK4819 *dev, bool enable,
+                           uint16_t tuning)
+{
+    const uint16_t mask = BK4819_REG40_TX_DEVIATION_ENABLE
+                        | BK4819_REG40_TX_DEVIATION_MASK;
+    uint16_t value = BK4819_REG40_TX_DEVIATION(tuning);
+
+    if (enable)
+        value |= BK4819_REG40_TX_DEVIATION_ENABLE;
+
+    bk4819_maskSetRegister(dev, 0x40, mask, value);
+}
+
+void bk4819_setRfFilter(const struct BK4819 *dev, uint8_t bw, uint8_t weakBw)
+{
+    const uint16_t mask = BK4819_REG43_RF_BW_MASK
+                        | BK4819_REG43_RF_BW_WEAK_MASK;
+    const uint16_t value = BK4819_REG43_RF_BW(bw)
+                         | BK4819_REG43_RF_BW_WEAK(weakBw);
+
+    bk4819_maskSetRegister(dev, 0x43, mask, value);
+}
+
+void bk4819_setTxAudioFilter(const struct BK4819 *dev, uint8_t bw)
+{
+    bk4819_maskSetRegister(dev, 0x43, BK4819_REG43_AF_TX_LPF2_BW_MASK,
+                           BK4819_REG43_AF_TX_LPF2_BW(bw));
+}
+
+void bk4819_setBandwidth(const struct BK4819 *dev, enum bk4819_bandwidth bw)
+{
+    const struct bandwidthFilter *filters = &bandwidthFilters[bw];
+    const uint16_t mask = BK4819_REG43_RF_BW_MASK | BK4819_REG43_RF_BW_WEAK_MASK
+                        | BK4819_REG43_AF_TX_LPF2_BW_MASK
+                        | BK4819_REG43_BW_MODE_MASK | BK4819_REG43_UNDOC3;
+    const uint16_t value = BK4819_REG43_RF_BW(filters->rfBw)
+                         | BK4819_REG43_RF_BW_WEAK(filters->rfBwWeak)
+                         | BK4819_REG43_AF_TX_LPF2_BW(filters->txLpf2Bw)
+                         | BK4819_REG43_BW_MODE(bw) | BK4819_REG43_UNDOC3;
+
+    bk4819_maskSetRegister(dev, 0x43, mask, value);
+}
+
+void bk4819_setRxAudioGain(const struct BK4819 *dev, uint8_t gain1,
+                           uint8_t gain2)
+{
+    const uint16_t mask = BK4819_REG48_AF_RX_GAIN1_MASK
+                        | BK4819_REG48_AF_RX_GAIN2_MASK;
+    const uint16_t value = BK4819_REG48_AF_RX_GAIN1(gain1)
+                         | BK4819_REG48_AF_RX_GAIN2(gain2);
+
+    bk4819_maskSetRegister(dev, 0x48, mask, value);
+}
+
+void bk4819_setMicGain(const struct BK4819 *dev, uint8_t gain)
+{
+    bk4819_maskSetRegister(dev, 0x7D, BK4819_REG7D_MIC_GAIN_MASK,
+                           BK4819_REG7D_MIC_GAIN(gain));
 }
