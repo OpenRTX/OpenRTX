@@ -15,6 +15,13 @@
 #include "interfaces/delays.h"
 #include "core/utils.h"
 
+/* REG_30 paths of transmission, microphone included */
+static const uint16_t txPaths =
+    BK4819_REG30_VCO_CALIB_ENABLE | BK4819_REG30_UNDOC14
+    | BK4819_REG30_DISC_MODE_ENABLE | BK4819_REG30_PLL_VCO_ENABLE
+    | BK4819_REG30_PA_GAIN_ENABLE | BK4819_REG30_MIC_ADC_ENABLE
+    | BK4819_REG30_TX_DSP_ENABLE;
+
 /*
  * Audio processing fields, with their values by enum bk4819_audioMode: voice
  * (the values bk4819_init() sets), then bypass, as the application note's
@@ -265,6 +272,40 @@ int bk4819_init(const struct BK4819 *dev)
     return 0;
 }
 
+void bk4819_setFrequency(const struct BK4819 *dev, uint32_t freq)
+{
+    freq = freq / 10; /* Convert to 10 Hz units */
+    bk4819_writeReg(dev, 0x39, (freq >> 16) & 0xFFFF);
+    bk4819_writeReg(dev, 0x38, freq & 0xFFFF);
+}
+
+void bk4819_enableRx(const struct BK4819 *dev)
+{
+    const uint16_t paths =
+        BK4819_REG30_VCO_CALIB_ENABLE | BK4819_REG30_RX_LINK_ENABLE
+        | BK4819_REG30_AF_DAC_ENABLE | BK4819_REG30_DISC_MODE_ENABLE
+        | BK4819_REG30_PLL_VCO_ENABLE | BK4819_REG30_RX_DSP_ENABLE;
+
+    bk4819_writeReg(dev, 0x37, BK4819_REG37_ACTIVE);
+    delayUs(1);
+    bk4819_writeReg(dev, 0x30, BK4819_REG30_AF_DAC_ENABLE);
+    bk4819_writeReg(dev, 0x30, paths);
+}
+
+void bk4819_enableTx(const struct BK4819 *dev)
+{
+    bk4819_writeReg(dev, 0x37, BK4819_REG37_ACTIVE);
+    delayUs(1);
+    bk4819_writeReg(dev, 0x30, 0x00); /* reset */
+    bk4819_writeReg(dev, 0x30, txPaths);
+}
+
+void bk4819_disableRtx(const struct BK4819 *dev)
+{
+    bk4819_writeReg(dev, 0x30, 0x00); /* reset */
+    bk4819_writeReg(dev, 0x30, BK4819_REG30_AF_DAC_ENABLE);
+}
+
 void bk4819_setAfOutput(const struct BK4819 *dev, enum bk4819_afOutput af)
 {
     bk4819_maskSetRegister(dev, 0x47, BK4819_REG47_AF_OUTPUT_MASK,
@@ -353,4 +394,9 @@ void bk4819_setMicGain(const struct BK4819 *dev, uint8_t gain)
 {
     bk4819_maskSetRegister(dev, 0x7D, BK4819_REG7D_MIC_GAIN_MASK,
                            BK4819_REG7D_MIC_GAIN(gain));
+}
+
+int16_t bk4819_getRssi(const struct BK4819 *dev)
+{
+    return ((bk4819_readReg(dev, 0x67) & BK4819_REG67_RSSI_MASK) / 2) - 160;
 }

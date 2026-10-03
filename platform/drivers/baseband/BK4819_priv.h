@@ -176,6 +176,11 @@ enum {
     BK4819_REG4B_ALC_DISABLE = BIT(5),
 };
 
+/* REG_67: RSSI (read only) */
+enum {
+    BK4819_REG67_RSSI_MASK = 0x01ff, ///< 0.5 dB/step.
+};
+
 /* REG_70: tone generator */
 enum {
     BK4819_REG70_TONE1_ENABLE = BIT(15),
