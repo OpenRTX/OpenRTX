@@ -108,6 +108,35 @@ struct BK4819 {
 int bk4819_init(const struct BK4819 *dev);
 
 /**
+ * Set the frequency.
+ *
+ * @param dev: pointer to device data.
+ * @param freq: frequency, in Hz.
+ */
+void bk4819_setFrequency(const struct BK4819 *dev, uint32_t freq);
+
+/**
+ * Turn on RX.
+ *
+ * @param dev: pointer to device data.
+ */
+void bk4819_enableRx(const struct BK4819 *dev);
+
+/**
+ * Turn on TX.
+ *
+ * @param dev: pointer to device data.
+ */
+void bk4819_enableTx(const struct BK4819 *dev);
+
+/**
+ * Turn off RX and TX.
+ *
+ * @param dev: pointer to device data.
+ */
+void bk4819_disableRtx(const struct BK4819 *dev);
+
+/**
  * Set the AF output mode.
  *
  * @param dev: pointer to device data.
@@ -182,6 +211,14 @@ void bk4819_setRxAudioGain(const struct BK4819 *dev, uint8_t gain1,
  * @param gain: 0 to 31.
  */
 void bk4819_setMicGain(const struct BK4819 *dev, uint8_t gain);
+
+/**
+ * Get the RSSI.
+ *
+ * @param dev: pointer to device data.
+ * @return RSSI, in dBm.
+ */
+int16_t bk4819_getRssi(const struct BK4819 *dev);
 
 #ifdef __cplusplus
 }

@@ -303,3 +303,37 @@ TEST_CASE("BK4819 init refuses a reference it can't select", "[bk4819]")
     REQUIRE(bk4819_init(&dev25M6) == -ENOTSUP);
     REQUIRE(chip.writes.empty());
 }
+
+TEST_CASE("BK4819 frequencies are set in 10 Hz units", "[bk4819]")
+{
+    resetChip();
+    bk4819_setFrequency(&dev, 145500000);
+
+    REQUIRE(chip.regs[0x39] == 0x00de);
+    REQUIRE(chip.regs[0x38] == 0x03f0);
+}
+
+TEST_CASE("BK4819 RX and TX power up their paths", "[bk4819]")
+{
+    resetChip();
+    bk4819_enableRx(&dev);
+    REQUIRE((chip.regs[0x30] & 0x0020) != 0); // RX link
+    REQUIRE((chip.regs[0x30] & 0x0002) == 0); // no TX DSP
+
+    bk4819_enableTx(&dev);
+    REQUIRE((chip.regs[0x30] & 0x0002) != 0); // TX DSP
+    REQUIRE((chip.regs[0x30] & 0x0004) != 0); // microphone ADC
+
+    bk4819_disableRtx(&dev);
+    REQUIRE(chip.regs[0x30] == 0x0200); // only the AF DAC
+}
+
+TEST_CASE("BK4819 RSSI is converted to dBm", "[bk4819]")
+{
+    resetChip();
+    chip.regs[0x67] = 0x0100; // 256 half-dB steps
+    REQUIRE(bk4819_getRssi(&dev) == -32);
+
+    chip.regs[0x67] = 0xfe00 | 0x0050; // reserved bits ignored
+    REQUIRE(bk4819_getRssi(&dev) == -120);
+}
