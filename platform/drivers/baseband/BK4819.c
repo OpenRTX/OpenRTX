@@ -10,8 +10,56 @@
  * https://github.com/OpenRTX/OpenRTX/pull/278.
  */
 
+#include <errno.h>
 #include "drivers/baseband/BK4819_priv.h"
 #include "interfaces/delays.h"
+#include "core/utils.h"
+
+/*
+ * Audio processing fields, with their values by enum bk4819_audioMode: voice
+ * (the values bk4819_init() sets), then bypass, as the application note's
+ * RF_EnterBypass() sets it.
+ */
+struct audioModeField {
+    uint8_t reg;       ///< Register address.
+    uint16_t mask;     ///< Fields set by the audio mode.
+    uint16_t value[2]; ///< Field values, by audio mode.
+};
+
+static const struct audioModeField audioModeFields[] = {
+    {
+        .reg = 0x2B,
+        .mask = BK4819_REG2B_AF_FILTERS_DISABLE,
+        .value = { 0, BK4819_REG2B_AF_FILTERS_DISABLE, },
+    },
+    {
+        .reg = 0x31,
+        .mask = BK4819_REG31_COMPANDER | BK4819_REG31_VOX,
+        .value = { 0, 0, },
+    },
+    {
+        .reg = 0x47,
+        .mask = BK4819_REG47_BYPASS,
+        .value = { 0, BK4819_REG47_BYPASS, },
+    },
+    {
+        .reg = 0x4B,
+        .mask = BK4819_REG4B_ALC_DISABLE,
+        .value = { 0, BK4819_REG4B_ALC_DISABLE, },
+    },
+    {
+        .reg = 0x70,
+        .mask = BK4819_REG70_TONE1_ENABLE | BK4819_REG70_TONE2_ENABLE,
+        .value = { 0, 0, },
+    },
+    {
+        .reg = 0x7E,
+        .mask = BK4819_REG7E_TX_DCF_BW_MASK | BK4819_REG7E_RX_DCF_BW_MASK,
+        .value = { BK4819_REG7E_TX_DCF_BW(BK4819_DEFAULT_TX_DCF_BW)
+                       | BK4819_REG7E_RX_DCF_BW(BK4819_DEFAULT_RX_DCF_BW),
+                   0, },
+    },
+};
 
 /*
  * REG_43 filters by enum bk4819_bandwidth. 12.5 and 25 kHz are the 0x4048
@@ -106,6 +154,145 @@ void bk4819_maskSetRegister(const struct BK4819 *dev, uint8_t reg,
     uint16_t current = readReg(dev, reg);
     writeReg(dev, reg, (current & ~mask) | (value & mask));
     spi_release(dev->spi);
+}
+
+int bk4819_init(const struct BK4819 *dev)
+{
+    const uint16_t micSens = BK4819_REG7D_UNDOC
+                           | BK4819_REG7D_MIC_GAIN(dev->cfg->micGain);
+    const uint16_t afGains =
+        BK4819_REG48_UNDOC
+        | BK4819_REG48_AF_RX_GAIN1(BK4819_DEFAULT_RX_AUDIO_GAIN1)
+        | BK4819_REG48_AF_RX_GAIN2(BK4819_DEFAULT_RX_AUDIO_GAIN2)
+        | BK4819_REG48_AF_DAC_GAIN(dev->cfg->afDacGain);
+    const uint16_t pa = BK4819_REG36_PA_BIAS(dev->cfg->paBias)
+                      | BK4819_REG36_PA_CTL_ENABLE
+                      | BK4819_REG36_PA_GAIN1(dev->cfg->paGain1)
+                      | BK4819_REG36_PA_GAIN2(dev->cfg->paGain2);
+    const uint16_t afOutput = BK4819_REG47_AF_OUTPUT_INVERSE
+                            | BK4819_REG47_UNDOC
+                            | BK4819_REG47_AF_OUTPUT(BK4819_AF_MUTE);
+
+    /*
+     * The application note selects a reference other than 26 MHz with
+     * RF_SetXtal(), but doesn't say which registers it writes.
+     */
+    if (dev->cfg->xtal != BK4819_XTAL_26M)
+        return -ENOTSUP;
+
+    /* Configure CS as output, idle high */
+    gpioPin_setMode(&dev->scn, OUTPUT);
+    gpioPin_set(&dev->scn);
+
+    /*
+     * This runs once, at startup, before anything else uses the bus: its
+     * register writes don't take the bus lock, except those of the setters
+     * it calls.
+     *
+     * Init sequence of the A36Plus driver's bk4819_init(), except the PA
+     * (REG_36), AF DAC gain (REG_48) and mic gain (REG_7D), which come from
+     * the board configuration, and REG_47, the value of the UV-K5 firmware's
+     * BK4819_SetAF():
+     * https://github.com/Jamie793/A36Plus_Radio/blob/530a6089c0dba2023c6b7aa9e13d10cd8128ba4a/Drivers/BK4819/bk4819.c#L123-L176
+     * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L343
+     */
+    writeReg(dev, 0x00, BIT(15)); // Soft Reset
+    writeReg(dev, 0x00, 0);       // Normal operation
+    writeReg(dev, 0x37, BK4819_REG37_STARTUP);
+
+    /* Rx AGC Gain */
+    writeReg(dev, 0x13, 0x3be);
+    writeReg(dev, 0x12, 0x37b);
+    writeReg(dev, 0x11, 0x27b);
+    writeReg(dev, 0x10, 0x7a);
+    writeReg(dev, 0x14, 0x19);
+
+    writeReg(dev, 0x49, 0x2a38);
+    writeReg(dev, 0x7B, 0x8420);
+    writeReg(dev, 0x7D, micSens);
+    writeReg(dev, 0x48, afGains);
+    writeReg(dev, 0x1E, 0x4c58);
+    writeReg(dev, 0x1F, 0xa656);
+    writeReg(dev, 0x3E, 0xa037); // Band selection threshold
+    writeReg(dev, 0x3F, 0x07fe); // Interrupt enable
+    writeReg(dev, 0x2A, 0x7fff);
+    writeReg(dev, 0x28, 0x6b00); // Expander
+    writeReg(dev, 0x53, 59000);
+    writeReg(dev, 0x2C, 0x5705);
+    writeReg(dev, 0x4B, 0x7102); // ALC
+    bk4819_setAudioMode(dev, BK4819_AUDIO_VOICE);
+    writeReg(dev, 0x77, 0x88ef);
+    writeReg(dev, 0x26, 0x13a0);
+    writeReg(dev, 0x4E, 0x6f15); // Squelch
+    writeReg(dev, 0x4F, 0x3f3e); // Ex-noise threshold for Squelch
+
+    /* DTMF Symbol 0 - 15 Coefficient */
+    writeReg(dev, 0x09, 0x006f);
+    writeReg(dev, 0x09, 0x106b);
+    writeReg(dev, 0x09, 0x2067);
+    writeReg(dev, 0x09, 0x3062);
+    writeReg(dev, 0x09, 0x4050);
+    writeReg(dev, 0x09, 0x5047);
+    writeReg(dev, 0x09, 0x603a);
+    writeReg(dev, 0x09, 0x702c);
+    writeReg(dev, 0x09, 0x8041);
+    writeReg(dev, 0x09, 0x9037);
+    writeReg(dev, 0x09, 0xa025);
+    writeReg(dev, 0x09, 0xb017);
+    writeReg(dev, 0x09, 0xc0e4);
+    writeReg(dev, 0x09, 0xd0cb);
+    writeReg(dev, 0x09, 0xe0b5);
+    writeReg(dev, 0x09, 0xf09f);
+
+    writeReg(dev, 0x74, 0xfa02); // 3000Hz AF Response coefficient for Tx
+    writeReg(dev, 0x44, 0x8f88); // 300Hz AF Response coefficient for Tx
+    writeReg(dev, 0x45, 0x3201); // 300Hz AF Response coefficient for Rx
+    writeReg(dev, 0x28, 0x6b38); // Expander
+    writeReg(dev, 0x29, 0xb4cb); // Compress
+    // PA bias and gains of the board, PACTL output enabled
+    writeReg(dev, 0x36, pa);
+    writeReg(dev, 0x47, afOutput);
+
+    /*
+     * Let the microphone input bias settle with only the mic ADC enabled,
+     * before any audio starts: otherwise the mic AGC can stay at a low gain.
+     */
+    uint16_t power = readReg(dev, 0x30);
+    writeReg(dev, 0x30, BK4819_REG30_MIC_ADC_ENABLE);
+    delayMs(250);
+    writeReg(dev, 0x30, power);
+
+    return 0;
+}
+
+void bk4819_setAfOutput(const struct BK4819 *dev, enum bk4819_afOutput af)
+{
+    bk4819_maskSetRegister(dev, 0x47, BK4819_REG47_AF_OUTPUT_MASK,
+                           BK4819_REG47_AF_OUTPUT(af));
+}
+
+void bk4819_setAudioMode(const struct BK4819 *dev, enum bk4819_audioMode mode)
+{
+    const bool bypass = (mode == BK4819_AUDIO_BYPASS);
+
+    for (size_t i = 0; i < ARRAY_SIZE(audioModeFields); i++) {
+        const struct audioModeField *field = &audioModeFields[i];
+        bk4819_maskSetRegister(dev, field->reg, field->mask,
+                               field->value[bypass]);
+    }
+
+    if (bypass)
+        return;
+
+    /*
+     * Bypass leaves these to the caller: voice puts back the values of
+     * bk4819_init(), and the radio then sets its channel's.
+     */
+    bk4819_setTxDeviation(dev, true, BK4819_DEFAULT_TX_DEVIATION);
+    bk4819_setBandwidth(dev, BK4819_BW_12K5);
+    bk4819_setRxAudioGain(dev, BK4819_DEFAULT_RX_AUDIO_GAIN1,
+                          BK4819_DEFAULT_RX_AUDIO_GAIN2);
+    bk4819_setMicGain(dev, dev->cfg->micGain);
 }
 
 void bk4819_setTxDeviation(const struct BK4819 *dev, bool enable,

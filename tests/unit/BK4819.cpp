@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -117,9 +118,35 @@ static const struct spiDevice fakeSpi = {
     NULL,         // mutex
 };
 
+static const struct BK4819Cfg testCfg = {
+    BK4819_XTAL_26M, // xtal
+    0xdf,            // paBias
+    7,               // paGain1
+    5,               // paGain2
+    1,               // afDacGain
+    0x19,            // micGain
+};
+
 static const struct BK4819 dev = {
     &fakeSpi,         // spi
     { &fakePort, 0 }, // scn
+    &testCfg,         // cfg
+};
+
+static const struct BK4819Cfg cfg25M6 = {
+    BK4819_XTAL_25M6, // xtal
+    0xdf,             // paBias
+    7,                // paGain1
+    5,                // paGain2
+    1,                // afDacGain
+    0x19,             // micGain
+};
+
+/** A board with a 25.6 MHz reference, of the other family of constants. */
+static const struct BK4819 dev25M6 = {
+    &fakeSpi,         // spi
+    { &fakePort, 0 }, // scn
+    &cfg25M6,         // cfg
 };
 
 /**
@@ -210,4 +237,69 @@ TEST_CASE("BK4819 filter and gain setters change only their fields", "[bk4819]")
 
     bk4819_setMicGain(&dev, 0x0a);
     REQUIRE(chip.regs[0x7d] == 0xffea);
+}
+
+TEST_CASE("BK4819 AF output selects only the output field", "[bk4819]")
+{
+    resetChip(0x6040);
+    bk4819_setAfOutput(&dev, BK4819_AF_FM);
+    REQUIRE(chip.regs[0x47] == 0x6140);
+
+    bk4819_setAfOutput(&dev, BK4819_AF_BYPASS);
+    REQUIRE(chip.regs[0x47] == 0x6940);
+}
+
+TEST_CASE("BK4819 bypass audio turns the audio processing off", "[bk4819]")
+{
+    resetChip();
+    bk4819_setAudioMode(&dev, BK4819_AUDIO_BYPASS);
+
+    REQUIRE(chip.regs[0x2b] == 0x0707);            // AF filters off
+    REQUIRE((chip.regs[0x47] & 0x0003) == 0x0003); // TX filter bypassed
+    REQUIRE((chip.regs[0x4b] & 0x0020) != 0);      // ALC off
+    REQUIRE(chip.regs[0x40] == 0);                 // deviation left alone
+}
+
+TEST_CASE("BK4819 voice audio restores the init values", "[bk4819]")
+{
+    resetChip();
+    bk4819_setAudioMode(&dev, BK4819_AUDIO_BYPASS);
+    bk4819_setAudioMode(&dev, BK4819_AUDIO_VOICE);
+
+    REQUIRE(chip.regs[0x2b] == 0);
+    REQUIRE((chip.regs[0x47] & 0x0003) == 0);
+    REQUIRE(chip.regs[0x40] == 0x14d2);
+    REQUIRE(chip.regs[0x43] == 0x4048);
+    REQUIRE((chip.regs[0x48] & 0x0ff0) == 0x03c0);
+    REQUIRE((chip.regs[0x7d] & 0x001f) == testCfg.micGain);
+}
+
+TEST_CASE("BK4819 init resets the chip and applies the board values",
+          "[bk4819]")
+{
+    resetChip();
+    chip.regs[0x30] = 0x1234;
+
+    REQUIRE(bk4819_init(&dev) == 0);
+    REQUIRE(chip.badFrames == 0);
+
+    // Soft reset first, then back to normal operation
+    REQUIRE(chip.writes.size() > 2);
+    REQUIRE(chip.writes[0] == make_pair<uint8_t, uint16_t>(0x00, 0x8000));
+    REQUIRE(chip.writes[1] == make_pair<uint8_t, uint16_t>(0x00, 0x0000));
+
+    // PA bias and gains, PACTL on
+    REQUIRE(chip.regs[0x36] == 0xdfbd);
+    REQUIRE((chip.regs[0x48] & 0x000f) == testCfg.afDacGain);
+    REQUIRE((chip.regs[0x7d] & 0x001f) == testCfg.micGain);
+
+    // The power-up paths are put back after the microphone settles
+    REQUIRE(chip.regs[0x30] == 0x1234);
+}
+
+TEST_CASE("BK4819 init refuses a reference it can't select", "[bk4819]")
+{
+    resetChip();
+    REQUIRE(bk4819_init(&dev25M6) == -ENOTSUP);
+    REQUIRE(chip.writes.empty());
 }
