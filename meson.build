@@ -1246,6 +1246,12 @@ m17_decoder_test = executable('m17_decoder_test',
                               sources : unit_test_src + ['tests/unit/M17_decoder.cpp'],
                               kwargs  : unit_test_opts)
 
+bk4819_test = executable('bk4819_test',
+                         sources : ['tests/unit/BK4819.cpp',
+                                    'platform/drivers/baseband/BK4819.c',
+                                    'platform/mcu/x86_64/drivers/delays.c'],
+                         kwargs  : unit_test_opts)
+
 dsp_oversampling_test = executable('dsp_oversampling_test',
                                     sources : unit_test_src + ['tests/unit/dsp_oversampling.cpp'],
                                     kwargs  : unit_test_opts)
@@ -1355,6 +1361,7 @@ test('minmea conversion Test', minmea_conversion_test)
 test('UI Check Standby Test', ui_check_standby_test)
 test('M17 Packet Frame Test', m17_packet_test)
 test('M17 Frame Decoder Test', m17_decoder_test)
+test('BK4819 Driver Test', bk4819_test)
 test('DSP Oversampling Test', dsp_oversampling_test)
 test('DSP Low Pass Decimator Test', dsp_lowpass_test)
 test('DSP DC Block Test',    dsp_dcblock_test)
