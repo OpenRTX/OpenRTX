@@ -145,6 +145,40 @@ void bk4819_disableRtx(const struct BK4819 *dev);
 void bk4819_setAfOutput(const struct BK4819 *dev, enum bk4819_afOutput af);
 
 /**
+ * Enable the TX CTCSS tone.
+ *
+ * @param dev: pointer to device data.
+ * @param freq: tone frequency, in 0.1 Hz.
+ * @param gain: CTCSS TX gain (REG_51), 0 to 127; the reset value 0 is
+ * the minimum, far below the usual 10-20% of the peak deviation.
+ */
+void bk4819_enableTxCtcss(const struct BK4819 *dev, uint16_t freq,
+                          uint8_t gain);
+
+/**
+ * Enable the RX CTCSS detector.
+ *
+ * @param dev: pointer to device data.
+ * @param freq: tone frequency, in 0.1 Hz.
+ */
+void bk4819_enableRxCtcss(const struct BK4819 *dev, uint16_t freq);
+
+/**
+ * Disable the TX CTCSS tone.
+ *
+ * @param dev: pointer to device data.
+ */
+void bk4819_disableTxCtcss(const struct BK4819 *dev);
+
+/**
+ * Get the CTCSS detector flag.
+ *
+ * @param dev: pointer to device data.
+ * @return true when the tone is detected.
+ */
+bool bk4819_getCtcss(const struct BK4819 *dev);
+
+/**
  * Set the audio processing mode. VOICE also sets the TX deviation, bandwidth
  * and gains to the values bk4819_init() uses; BYPASS, as the application
  * note's RF_EnterBypass(), leaves them to the caller. The RX output is chosen

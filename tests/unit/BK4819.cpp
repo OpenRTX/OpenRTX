@@ -337,3 +337,40 @@ TEST_CASE("BK4819 RSSI is converted to dBm", "[bk4819]")
     chip.regs[0x67] = 0xfe00 | 0x0050; // reserved bits ignored
     REQUIRE(bk4819_getRssi(&dev) == -120);
 }
+
+TEST_CASE("BK4819 CTCSS words follow the reference", "[bk4819]")
+{
+    // freq * 20.64888, or 20.97152 for 12.8/19.2/25.6/38.4 MHz, per Hz
+    const uint16_t tones[] = { 670, 1000, 1318, 2503, 2541 };
+    const uint16_t words26[] = { 1383, 2064, 2721, 5168, 5246 };
+    const uint16_t words25[] = { 1405, 2097, 2764, 5249, 5328 };
+
+    for (size_t i = 0; i < 5; i++) {
+        resetChip();
+        bk4819_enableRxCtcss(&dev, tones[i]);
+        REQUIRE(chip.regs[0x07] == words26[i]);
+
+        bk4819_enableRxCtcss(&dev25M6, tones[i]);
+        REQUIRE(chip.regs[0x07] == words25[i]);
+    }
+}
+
+TEST_CASE("BK4819 TX CTCSS sets its gain", "[bk4819]")
+{
+    resetChip();
+    bk4819_enableTxCtcss(&dev, 1000, 65);
+
+    REQUIRE(chip.regs[0x51] == 0x9041); // enable, CTCSS mode, gain 65
+    REQUIRE(chip.regs[0x07] == 2064);
+
+    bk4819_disableTxCtcss(&dev);
+    REQUIRE(chip.regs[0x51] == 0x1041);
+}
+
+TEST_CASE("BK4819 reports CTCSS detection", "[bk4819]")
+{
+    resetChip();
+    REQUIRE_FALSE(bk4819_getCtcss(&dev));
+    chip.regs[0x0c] = 0x0400;
+    REQUIRE(bk4819_getCtcss(&dev));
+}
