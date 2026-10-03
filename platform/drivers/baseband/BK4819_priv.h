@@ -40,6 +40,73 @@ enum {
     BK4819_REG_WRITE = 0,
 };
 
+/* REG_2B: AF filters */
+enum {
+    /* RX HPF, LPF and de-emphasis, TX HPF, LPF1 and pre-emphasis */
+    BK4819_REG2B_AF_FILTERS_DISABLE = 0x0707,
+};
+
+/* REG_30: power and signal path enables */
+enum {
+    BK4819_REG30_VCO_CALIB_ENABLE = BIT(15),
+    BK4819_REG30_UNDOC14 = BIT(14),
+    BK4819_REG30_RX_LINK_ENABLE = 0x3c00,
+    BK4819_REG30_AF_DAC_ENABLE = BIT(9),
+    BK4819_REG30_DISC_MODE_ENABLE = BIT(8),
+    BK4819_REG30_PLL_VCO_ENABLE = 0x00f0,
+    BK4819_REG30_PA_GAIN_ENABLE = BIT(3),
+    BK4819_REG30_MIC_ADC_ENABLE = BIT(2),
+    BK4819_REG30_TX_DSP_ENABLE = BIT(1),
+    BK4819_REG30_RX_DSP_ENABLE = BIT(0),
+};
+
+/* REG_31: audio processing */
+enum {
+    BK4819_REG31_COMPANDER = BIT(3),
+    BK4819_REG31_VOX = BIT(2),
+};
+
+/* REG_36: PA bias and gain */
+enum {
+    BK4819_REG36_PA_BIAS_MASK = 0xff00,
+    BK4819_REG36_PA_CTL_ENABLE = BIT(7),
+    BK4819_REG36_PA_GAIN1_MASK = 0x0038,
+    BK4819_REG36_PA_GAIN2_MASK = 0x0007,
+};
+
+#define BK4819_REG36_PA_BIAS(x) (((x) << 8) & BK4819_REG36_PA_BIAS_MASK)
+#define BK4819_REG36_PA_GAIN1(x) (((x) << 3) & BK4819_REG36_PA_GAIN1_MASK)
+#define BK4819_REG36_PA_GAIN2(x) ((x) & BK4819_REG36_PA_GAIN2_MASK)
+
+/*
+ * REG_37: power and LDOs, as the UV-K5 firmware's RX_TurnOn() describes it:
+ * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L346-L361
+ */
+enum {
+    BK4819_REG37_DSP_VOLTAGE_MASK = 0x7000,
+    BK4819_REG37_ANA_LDO_2V7 = BIT(11), ///< Clear for 2.4 V.
+    BK4819_REG37_VCO_LDO_2V7 = BIT(10), ///< Clear for 2.4 V.
+    BK4819_REG37_RF_LDO_2V7 = BIT(9),   ///< Clear for 2.4 V.
+    BK4819_REG37_PLL_LDO_2V7 = BIT(8),  ///< Clear for 2.4 V.
+    BK4819_REG37_UNDOC = BIT(3),        ///< Reserved, set as the UV-K5 does.
+    BK4819_REG37_DSP_ENABLE = BIT(2),
+    BK4819_REG37_XTAL_ENABLE = BIT(1),
+    BK4819_REG37_BANDGAP_ENABLE = BIT(0),
+};
+
+#define BK4819_REG37_DSP_VOLTAGE(x) \
+    (((x) << 12) & BK4819_REG37_DSP_VOLTAGE_MASK)
+
+enum {
+    BK4819_REG37_ACTIVE = BK4819_REG37_DSP_VOLTAGE(1) | BK4819_REG37_ANA_LDO_2V7
+                        | BK4819_REG37_VCO_LDO_2V7 | BK4819_REG37_RF_LDO_2V7
+                        | BK4819_REG37_PLL_LDO_2V7 | BK4819_REG37_UNDOC
+                        | BK4819_REG37_DSP_ENABLE | BK4819_REG37_XTAL_ENABLE
+                        | BK4819_REG37_BANDGAP_ENABLE,
+    /* The A36Plus init sequence's value, see bk4819_init() */
+    BK4819_REG37_STARTUP = BK4819_REG37_ACTIVE & ~BK4819_REG37_RF_LDO_2V7,
+};
+
 /* REG_40: TX deviation */
 enum {
     BK4819_REG40_TX_DEVIATION_ENABLE = BIT(12),
@@ -63,6 +130,25 @@ enum {
     (((x) << 6) & BK4819_REG43_AF_TX_LPF2_BW_MASK)
 #define BK4819_REG43_BW_MODE(x) (((x) << 4) & BK4819_REG43_BW_MODE_MASK)
 
+/* REG_47: AF output */
+enum {
+    BK4819_REG47_AF_TX_FILTER_BYPASS = BIT(0),
+    /* Undocumented, "for gain" in the application note's RF_EnterBypass() */
+    BK4819_REG47_UNDOC1 = BIT(1),
+    BK4819_REG47_BYPASS = BK4819_REG47_AF_TX_FILTER_BYPASS
+                        | BK4819_REG47_UNDOC1,
+    BK4819_REG47_AF_OUTPUT_MASK = 0x0f00,
+    BK4819_REG47_AF_OUTPUT_INVERSE = BIT(14),
+    /*
+     * Bits 13 and 6, undocumented, set with the AF output by the UV-K5
+     * firmware's BK4819_SetAF():
+     * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L339-L344
+     */
+    BK4819_REG47_UNDOC = 0x2040,
+};
+
+#define BK4819_REG47_AF_OUTPUT(x) (((x) << 8) & BK4819_REG47_AF_OUTPUT_MASK)
+
 /* REG_48: AF RX gains */
 enum {
     BK4819_REG48_AF_RX_GAIN1_MASK = 0x0c00,
@@ -85,6 +171,20 @@ enum {
 #define BK4819_REG48_AF_RX_GAIN2(x) (((x) << 4) & BK4819_REG48_AF_RX_GAIN2_MASK)
 #define BK4819_REG48_AF_DAC_GAIN(x) ((x) & BK4819_REG48_AF_DAC_GAIN_MASK)
 
+/* REG_4B: ALC */
+enum {
+    BK4819_REG4B_ALC_DISABLE = BIT(5),
+};
+
+/* REG_70: tone generator */
+enum {
+    BK4819_REG70_TONE1_ENABLE = BIT(15),
+    BK4819_REG70_TONE1_GAIN_MASK = 0x7f00,
+    BK4819_REG70_TONE2_ENABLE = BIT(7),
+};
+
+#define BK4819_REG70_TONE1_GAIN(x) (((x) << 8) & BK4819_REG70_TONE1_GAIN_MASK)
+
 /* REG_7D: microphone sensitivity */
 enum {
     BK4819_REG7D_MIC_GAIN_MASK = 0x001f,
@@ -97,6 +197,24 @@ enum {
 };
 
 #define BK4819_REG7D_MIC_GAIN(x) ((x) & BK4819_REG7D_MIC_GAIN_MASK)
+
+/* REG_7E: DC filters */
+enum {
+    BK4819_REG7E_TX_DCF_BW_MASK = 0x0038,
+    BK4819_REG7E_RX_DCF_BW_MASK = 0x0007,
+};
+
+#define BK4819_REG7E_TX_DCF_BW(x) (((x) << 3) & BK4819_REG7E_TX_DCF_BW_MASK)
+#define BK4819_REG7E_RX_DCF_BW(x) ((x) & BK4819_REG7E_RX_DCF_BW_MASK)
+
+/* Field values set by bk4819_init() */
+enum {
+    BK4819_DEFAULT_TX_DEVIATION = 0x4d2,
+    BK4819_DEFAULT_RX_AUDIO_GAIN1 = 0,
+    BK4819_DEFAULT_RX_AUDIO_GAIN2 = 0x3c,
+    BK4819_DEFAULT_TX_DCF_BW = 5,
+    BK4819_DEFAULT_RX_DCF_BW = 6,
+};
 
 /**
  * Read a register.
