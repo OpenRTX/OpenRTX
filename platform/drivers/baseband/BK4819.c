@@ -87,6 +87,39 @@ static const struct bandwidthFilter bandwidthFilters[] = {
     [BK4819_BW_25K] = { .rfBw = 3, .rfBwWeak = 0, .txLpf2Bw = 0, },
 };
 
+/*
+ * Frequency control words per hertz, by reference: the chip divides 13 and
+ * 26 MHz to one internal clock, and 12.8, 19.2, 25.6 and 38.4 MHz to another.
+ * From the REG_07 description of the BK4819 Application Note v1.0, page 8:
+ * https://www.eevblog.com/forum/beginners/bk4819-programming-guide/?action=dlattach&attach=2469533
+ */
+struct xtalScale {
+    uint32_t ctcss; ///< REG_07 CTC1 word per 0.1 Hz, times 10^6.
+};
+
+static const struct xtalScale xtalScales[] = {
+    [BK4819_XTAL_26M] = { .ctcss = 2064888, },
+    [BK4819_XTAL_13M] = { .ctcss = 2064888, },
+    [BK4819_XTAL_25M6] = { .ctcss = 2097152, },
+    [BK4819_XTAL_12M8] = { .ctcss = 2097152, },
+    [BK4819_XTAL_19M2] = { .ctcss = 2097152, },
+    [BK4819_XTAL_38M4] = { .ctcss = 2097152, },
+};
+
+/**
+ * Convert a CTCSS tone to the REG_07 frequency word, in CTC1 mode.
+ *
+ * @param dev: BK4819 device.
+ * @param freq: frequency, in 0.1 Hz.
+ * @return REG_07 frequency word.
+ */
+static uint16_t ctcssWord(const struct BK4819 *dev, uint16_t freq)
+{
+    const uint64_t scale = xtalScales[dev->cfg->xtal].ctcss;
+
+    return (freq * scale) / 1000000;
+}
+
 /**
  * Read a register. The caller holds the SPI bus.
  *
@@ -310,6 +343,35 @@ void bk4819_setAfOutput(const struct BK4819 *dev, enum bk4819_afOutput af)
 {
     bk4819_maskSetRegister(dev, 0x47, BK4819_REG47_AF_OUTPUT_MASK,
                            BK4819_REG47_AF_OUTPUT(af));
+}
+
+void bk4819_enableTxCtcss(const struct BK4819 *dev, uint16_t freq, uint8_t gain)
+{
+    const uint16_t mask = BK4819_REG51_CXCSS_TX_ENABLE | BK4819_REG51_CTCSS_MODE
+                        | BK4819_REG51_CXCSS_TX_GAIN_MASK;
+    const uint16_t value = BK4819_REG51_CXCSS_TX_ENABLE
+                         | BK4819_REG51_CTCSS_MODE
+                         | BK4819_REG51_CXCSS_TX_GAIN(gain);
+
+    bk4819_maskSetRegister(dev, 0x51, mask, value);
+    bk4819_writeReg(dev, 0x07, ctcssWord(dev, freq));
+}
+
+void bk4819_enableRxCtcss(const struct BK4819 *dev, uint16_t freq)
+{
+    bk4819_maskSetRegister(dev, 0x51, BK4819_REG51_CTCSS_MODE,
+                           BK4819_REG51_CTCSS_MODE);
+    bk4819_writeReg(dev, 0x07, ctcssWord(dev, freq));
+}
+
+void bk4819_disableTxCtcss(const struct BK4819 *dev)
+{
+    bk4819_maskSetRegister(dev, 0x51, BK4819_REG51_CXCSS_TX_ENABLE, 0);
+}
+
+bool bk4819_getCtcss(const struct BK4819 *dev)
+{
+    return (bk4819_readReg(dev, 0x0C) & BK4819_REG0C_CTC1_RECEIVED) != 0;
 }
 
 void bk4819_setAudioMode(const struct BK4819 *dev, enum bk4819_audioMode mode)

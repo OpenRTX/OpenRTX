@@ -40,6 +40,11 @@ enum {
     BK4819_REG_WRITE = 0,
 };
 
+/* REG_0C: status (read only) */
+enum {
+    BK4819_REG0C_CTC1_RECEIVED = BIT(10),
+};
+
 /* REG_2B: AF filters */
 enum {
     /* RX HPF, LPF and de-emphasis, TX HPF, LPF1 and pre-emphasis */
@@ -175,6 +180,15 @@ enum {
 enum {
     BK4819_REG4B_ALC_DISABLE = BIT(5),
 };
+
+/* REG_51: CTCSS */
+enum {
+    BK4819_REG51_CXCSS_TX_ENABLE = BIT(15),
+    BK4819_REG51_CTCSS_MODE = BIT(12), ///< Set for CTCSS, clear for CDCSS.
+    BK4819_REG51_CXCSS_TX_GAIN_MASK = 0x007f,
+};
+
+#define BK4819_REG51_CXCSS_TX_GAIN(x) ((x) & BK4819_REG51_CXCSS_TX_GAIN_MASK)
 
 /* REG_67: RSSI (read only) */
 enum {
