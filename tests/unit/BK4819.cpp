@@ -391,3 +391,46 @@ TEST_CASE("BK4819 tone words follow the reference", "[bk4819]")
     REQUIRE((chip.regs[0x70] & 0x8000) == 0);
     REQUIRE((chip.regs[0x30] & 0x0004) != 0); // microphone back
 }
+
+extern "C" const struct gpioApi gpioBK4819_ops;
+
+static const struct gpioDev bkGpio = {
+    &gpioBK4819_ops, // api
+    &dev,            // priv
+};
+
+TEST_CASE("BK4819 GPIO outputs drive their REG_33 latch", "[bk4819][gpio]")
+{
+    resetChip(0xffff);
+
+    // Pin 4: direction bit 10, output bit 2
+    REQUIRE(gpioDev_setMode(&bkGpio, 4, OUTPUT) == 0);
+    REQUIRE(chip.regs[0x33] == 0xfbfb);
+
+    gpioDev_set(&bkGpio, 4);
+    REQUIRE(chip.regs[0x33] == 0xfbff);
+
+    gpioDev_clear(&bkGpio, 4);
+    REQUIRE(chip.regs[0x33] == 0xfbfb);
+}
+
+TEST_CASE("BK4819 GPIO inputs keep the output latch", "[bk4819][gpio]")
+{
+    resetChip(0x0040);
+
+    REQUIRE(gpioDev_setMode(&bkGpio, 0, INPUT) == 0);
+    REQUIRE(chip.regs[0x33] == 0x4040);
+
+    chip.regs[0x0a] = 0x0040;
+    REQUIRE(gpioDev_read(&bkGpio, 0));
+    chip.regs[0x0a] = 0;
+    REQUIRE_FALSE(gpioDev_read(&bkGpio, 0));
+}
+
+TEST_CASE("BK4819 GPIO rejects bad pins and modes", "[bk4819][gpio]")
+{
+    resetChip();
+    REQUIRE(gpioDev_setMode(&bkGpio, 7, OUTPUT) == -EINVAL);
+    REQUIRE(gpioDev_setMode(&bkGpio, 0, ANALOG) == -ENOTSUP);
+    REQUIRE(chip.writes.empty());
+}

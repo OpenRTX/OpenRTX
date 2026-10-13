@@ -1249,6 +1249,7 @@ m17_decoder_test = executable('m17_decoder_test',
 bk4819_test = executable('bk4819_test',
                          sources : ['tests/unit/BK4819.cpp',
                                     'platform/drivers/baseband/BK4819.c',
+                                    'platform/drivers/GPIO/gpio_bk4819.c',
                                     'platform/mcu/x86_64/drivers/delays.c'],
                          kwargs  : unit_test_opts)
 
