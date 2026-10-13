@@ -20,8 +20,8 @@ extern "C" {
 #endif
 
 /*
- * Register access and fields, for the BK4819 driver: radio code uses the
- * named setters of BK4819.h.
+ * Register access and fields, for the BK4819 driver and the driver of its
+ * GPIOs: radio code uses the named setters of BK4819.h.
  *
  * Register fields used by the BK4819 driver. From the BK4819 (V3) register
  * list and application note:
@@ -38,6 +38,11 @@ extern "C" {
 enum {
     BK4819_REG_READ = BIT(7),
     BK4819_REG_WRITE = 0,
+};
+
+/* REG_0A: GPIO input levels (read only). Pin n is n bits below pin 0 */
+enum {
+    BK4819_REG0A_INPUT_PIN0 = 0x0040,
 };
 
 /* REG_0C: status (read only) */
@@ -69,6 +74,12 @@ enum {
 enum {
     BK4819_REG31_COMPANDER = BIT(3),
     BK4819_REG31_VOX = BIT(2),
+};
+
+/* REG_33: GPIO direction and output levels. Pin n is n bits below pin 0 */
+enum {
+    BK4819_REG33_DIRECTION_PIN0 = 0x4000, ///< Set for input.
+    BK4819_REG33_OUTPUT_PIN0 = 0x0040,    ///< Output level.
 };
 
 /* REG_36: PA bias and gain */
