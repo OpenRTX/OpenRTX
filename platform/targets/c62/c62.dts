@@ -17,6 +17,7 @@
 	aliases {
 		i2c-0 = &i2c0;
 		flash = &flash0;
+		flash-controller = &flash;
 
 		ledwhite = &flashlight;
 		ledgreen = &ledrx;
@@ -221,7 +222,11 @@
 
 &flash0 {
 	reg = <0x18000000 DT_SIZE_M(4)>;
-	write-block-size = <4>;
+	/* Byte writes, as in csk6011b.dtsi: mxic_program() in the CSK6 HAL's
+	 * spiflash.c programs unaligned heads and tails. The emulated EEPROM
+	 * holding settings and VFO writes records of any length.
+	 */
+	write-block-size = <1>;
 	erase-block-size = <4096>;
 	partitions {
 		compatible = "fixed-partitions";
@@ -242,21 +247,11 @@
 			read-only;
 		};
 
-		/* Factory resources left by the OEM firmware */
-		factory_res0: partition@200000 {
-			reg = <0x200000 0xb0000>;
-			read-only;
-		};
-
-		/* OpenRTX storage: erased in every factory dump examined */
-		storage_partition: partition@2b0000 {
-			reg = <0x2b0000 0xa0000>;
-		};
-
-		/* Factory resources left by the OEM firmware */
-		factory_res1: partition@350000 {
-			reg = <0x350000 0x60000>;
-			read-only;
+		/* OpenRTX storage, over the rest of the OEM resource pack:
+		 * OpenRTX loads its own DSP image and uses none of it.
+		 */
+		storage_partition: partition@200000 {
+			reg = <0x200000 0x1b0000>;
 		};
 
 		/* OEM settings and calibration journal, unique to each radio.
@@ -268,10 +263,9 @@
 			read-only;
 		};
 
-		/* OEM channel store */
-		factory_chan: partition@3c0000 {
+		/* OpenRTX storage, over the OEM channel store */
+		storage_b_partition: partition@3c0000 {
 			reg = <0x3c0000 0x40000>;
-			read-only;
 		};
 	};
 };

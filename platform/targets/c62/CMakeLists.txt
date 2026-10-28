@@ -16,6 +16,8 @@ target_sources(app
     ${OPENRTX_ROOT}/platform/targets/c62/platform.c
     ${OPENRTX_ROOT}/platform/targets/c62/hwconfig.c
 
+    ${OPENRTX_ROOT}/platform/drivers/NVM/flash_zephyr.c
+    ${OPENRTX_ROOT}/platform/drivers/NVM/eeep.c
     ${OPENRTX_ROOT}/platform/drivers/NVM/nvmem_C62.c
     ${OPENRTX_ROOT}/platform/targets/c62/calib_C62.c
     ${OPENRTX_ROOT}/platform/drivers/stubs/cps_io_stub.c

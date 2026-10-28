@@ -16,6 +16,7 @@
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/kernel.h>
 #include <interfaces/audio.h>
+#include <interfaces/nvmem.h>
 
 static const hwInfo_t hwInfo = {
     .name = "c62",
@@ -81,6 +82,9 @@ static int battery_init(void)
 
 void platform_init()
 {
+    /* Initialise non volatile memory manager */
+    nvm_init();
+
     // Configure the PTT key as input with pull-up
     gpio_pin_configure_dt(&button_ptt, GPIO_INPUT);
 

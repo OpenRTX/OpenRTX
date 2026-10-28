@@ -37,6 +37,11 @@ west build -b c62 -d build .
 
 > **Warning:** This may brick your device! Use at your own risk!
 
+OpenRTX keeps its settings over the OEM resources and channels, at
+`0x200000`-`0x3affff` and `0x3c0000`-`0x3fffff`: back up the whole 4 MiB
+flash first, as going back to the OEM firmware needs it. The first boot
+formats that storage and takes about 20 seconds with the screen dark.
+
 ```bash
 cskburn -s /dev/ttyUSB0 -C 6 -b 115200 0x000000 build/zephyr/zephyr.hex
 ```
