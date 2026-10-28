@@ -8,19 +8,95 @@
 #include <zephyr/sys/printk.h>
 #include "interfaces/nvmem.h"
 #include "calibration/calib_C62.h"
+#include "core/nvmem_access.h"
+#include "core/settings.h"
+#include "core/utils.h"
+#include "core/vfo.h"
+#include "drivers/NVM/eeep.h"
+#include "flash_zephyr.h"
 
 /*
- * No areas yet: settings and VFO are not stored.
+ * Nonvolatile memory devices, in the order of nvmTab.
  */
+enum {
+    NVM_DEV_FLASH = 0, ///< Internal flash.
+    NVM_DEV_EEEP1,     ///< Emulated EEPROM 1.
+    NVM_DEV_EEEP2,     ///< Emulated EEPROM 2.
+};
+
+/*
+ * Partitions of the flash memory, numbered from 1: partition 0 is the whole
+ * device. Each emulated EEPROM takes a whole OpenRTX storage partition of
+ * platform/targets/c62/c62.dts.
+ */
+enum {
+    FLASH_PART_EEEP1 = 1, ///< Emulated EEPROM 1.
+    FLASH_PART_EEEP2,     ///< Emulated EEPROM 2.
+    FLASH_PART_CALIB,     ///< Stock firmware's settings journal, never written.
+};
+
+/*
+ * Partitions of the emulated EEPROM 1, numbered from 1.
+ */
+enum {
+    EEEP1_PART_VFO = 1,  ///< VFO.
+    EEEP1_PART_SETTINGS, ///< Settings, copy A. Copy B is the whole EEEP 2.
+};
+
+ZEPHYR_FLASH_DEVICE_DEFINE(eflash, flash_controller);
+EEEP_DEVICE_DEFINE(eeepDev1)
+EEEP_DEVICE_DEFINE(eeepDev2)
+
+static const struct nvmPartition flashPartitions[] = {
+    NVM_PART_DEFINE(FIXED_PARTITION_OFFSET(storage_partition),
+                    FIXED_PARTITION_SIZE(storage_partition)),
+    NVM_PART_DEFINE(FIXED_PARTITION_OFFSET(storage_b_partition),
+                    FIXED_PARTITION_SIZE(storage_b_partition)),
+    NVM_PART_DEFINE(FIXED_PARTITION_OFFSET(factory_cal),
+                    FIXED_PARTITION_SIZE(factory_cal)),
+};
+
+static const struct nvmPartition eeep1Partitions[] = {
+    NVM_PART_DEFINE(0x0000, 0x1000),
+    NVM_PART_DEFINE(0x1000, 0x1000),
+};
+
+static const struct nvmDescriptor nvMemory[] = {
+    [NVM_DEV_FLASH] = {
+        .name = "Flash",
+        .dev = &eflash,
+        .baseAddr = 0x00000000,
+        .size = DT_REG_SIZE(DT_ALIAS(flash)),
+        .nbPart = ARRAY_SIZE(flashPartitions),
+        .partitions = flashPartitions,
+    },
+    [NVM_DEV_EEEP1] = {
+        .name = "Emulated EEPROM 1",
+        .dev = &eeepDev1,
+        .baseAddr = 0x0000,
+        .size = 0xFFFF,
+        .nbPart = ARRAY_SIZE(eeep1Partitions),
+        .partitions = eeep1Partitions,
+    },
+    [NVM_DEV_EEEP2] = {
+        .name = "Emulated EEPROM 2",
+        .dev = &eeepDev2,
+        .baseAddr = 0x0000,
+        .size = 0xFFFF,
+        .nbPart = 0,
+        .partitions = NULL,
+    },
+};
+
 const struct nvmTable nvmTab = {
-    .areas = NULL,
-    .nbAreas = 0,
+    .areas = nvMemory,
+    .nbAreas = ARRAY_SIZE(nvMemory),
 };
 
 /**
  * Read from the stock firmware's settings journal partition.
  *
- * @param ctx: flash area of the journal.
+ * @param ctx: unused.
  * @param off: offset in the partition.
  * @param buf: destination buffer.
  * @param len: number of bytes to read.
@@ -28,11 +104,24 @@ const struct nvmTable nvmTab = {
  */
 static int journalRead(void *ctx, uint32_t off, void *buf, size_t len)
 {
-    return flash_area_read((const struct flash_area *)ctx, off, buf, len);
+    (void)ctx;
+
+    return nvm_read(NVM_DEV_FLASH, FLASH_PART_CALIB, off, buf, len);
 }
 
 void nvm_init()
 {
+    zephirFlash_init(&eflash);
+
+    if (eeep_init(&eeepDev1, NVM_DEV_FLASH, FLASH_PART_EEEP1) < 0)
+        printk("NVM: emulated EEPROM 1 init failed\n");
+
+    if (eeep_init(&eeepDev2, NVM_DEV_FLASH, FLASH_PART_EEEP2) < 0)
+        printk("NVM: emulated EEPROM 2 init failed\n");
+
+    settings_init(NVM_DEV_EEEP1, EEEP1_PART_SETTINGS, NVM_DEV_EEEP2,
+                  NVM_PART_WHOLE_DEVICE);
+    vfo_init(NVM_DEV_EEEP1, EEEP1_PART_VFO);
 }
 
 void nvm_terminate()
@@ -42,14 +131,8 @@ void nvm_terminate()
 void nvm_readCalibData(void *buf)
 {
     struct C62Calib *cal = (struct C62Calib *)buf;
-    const struct flash_area *journal;
-    int ret = -1;
-
-    if (flash_area_open(FIXED_PARTITION_ID(factory_cal), &journal) == 0) {
-        ret = calibC62_read(journalRead, (void *)journal, journal->fa_size,
-                            cal);
-        flash_area_close(journal);
-    }
+    int ret = calibC62_read(journalRead, NULL,
+                            FIXED_PARTITION_SIZE(factory_cal), cal);
 
     if (ret < 0) {
         calibC62_defaults(cal);
