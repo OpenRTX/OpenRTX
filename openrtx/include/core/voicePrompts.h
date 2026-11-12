@@ -19,8 +19,9 @@ extern "C" {
  * string table. The voice prompt data file stores these first, then after the
  * data for these prompts, the data for the indexed string table phrases.
  *
- * WARNING: this enum must match the order of prompts defined in the
- * wordlist.csv file in the voicePrompts generator project.
+ * The comment on each entry is the text spoken for it. After changing an entry
+ * or its comment, regenerate voiceprompts.vpc: see "Voice Prompts" in
+ * CONTRIBUTING.md.
  */
 enum voicePrompt {
     PROMPT_SILENCE,        //
