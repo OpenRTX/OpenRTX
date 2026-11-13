@@ -66,12 +66,16 @@ static void updateSpeaker(void)
     bool speaker = false;
     for (size_t i = 0; i < ARRAY_SIZE(paths); i++)
         speaker |= paths[i][SINK_SPK];
-    gpio_pin_set_dt(&speaker_enable, speaker);
+
+    if (!IS_ENABLED(CONFIG_C62_SWD))
+        gpio_pin_set_dt(&speaker_enable, speaker);
 }
 
 void audio_init(void)
 {
-    gpio_pin_configure_dt(&speaker_enable, GPIO_OUTPUT_INACTIVE);
+    if (!IS_ENABLED(CONFIG_C62_SWD))
+        gpio_pin_configure_dt(&speaker_enable, GPIO_OUTPUT_INACTIVE);
+
     gpio_pin_configure_dt(&dtmf_enable, GPIO_OUTPUT_INACTIVE);
     initialized = csk6codec_init(&c62_codecCfg) == 0;
 }
@@ -81,7 +85,8 @@ void audio_terminate(void)
     if (!initialized)
         return;
 
-    gpio_pin_set_dt(&speaker_enable, 0);
+    if (!IS_ENABLED(CONFIG_C62_SWD))
+        gpio_pin_set_dt(&speaker_enable, 0);
     radio_disableAfOutput();
     csk6codec_terminate();
     initialized = false;
