@@ -10,6 +10,13 @@
 
 if BOARD_C62
 
+config C62_SWD
+	bool "Keep the SWD pins free for a debugger"
+	help
+	  The speaker enable line shares pin A1 with SWDIO. With this option
+	  the firmware leaves the pin alone, so a debug probe can attach: the
+	  speaker stays off.
+
 menu "DSP Manipulation"
 
 config LSF_DSP
