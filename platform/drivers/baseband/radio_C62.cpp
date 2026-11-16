@@ -62,7 +62,17 @@ static constexpr uint8_t M17_RX_AUDIO_GAIN1 = 1; // -6 dB
 static constexpr uint8_t M17_RX_AUDIO_GAIN2 = 0x3f;
 static constexpr uint8_t M17_MIC_GAIN = 0;
 
-static struct C62Calib calData; // TX power calibration
+/*
+ * M17_TX_DEVIATION was set on a radio whose 12.5 kHz deviation calibration
+ * was M17_TX_DEV_REF; each radio scales it by its own. Every C2 and C62
+ * dumped so far carries that factory default at every point.
+ */
+static constexpr uint32_t M17_TX_DEV_REF = 1250;
+// REG_40 deviation tuning range
+static constexpr uint32_t TX_DEV_MAX = 4095;
+
+static struct C62Calib calData;  // TX calibration
+static struct C62CalPoint txCal; // TX calibration at the TX frequency
 
 /**
  * Set the TX power control (APC) voltage through the PWM on pin A03.
@@ -79,29 +89,37 @@ static void setApc(const uint32_t duty)
 }
 
 /**
- * Set the TX power. The band calibration gives the APC duty cycles of the low
+ * Set the TX power. The TX calibration gives the APC duty cycles of the low
  * and high power settings at the TX frequency; the power is interpolated
  * linearly between them, as on the MD-3x0 and MD-UV3x0.
  *
- * @param band: band of the TX frequency.
  * @param power: TX power, in mW.
  */
-static void setTxPower(const enum Band band, const uint32_t power)
+static void setTxPower(const uint32_t power)
 {
-    const struct C62BandCalib *bandCal = &calData.uhf;
-    if (band == BND_VHF)
-        bandCal = &calData.vhf;
-
-    const struct C62CalPoint cal = calibC62_interp(bandCal,
-                                                   config->txFrequency);
     const float span = TX_POWER_HIGH - TX_POWER_LOW;
     const uint32_t pwr = std::min(std::max(power, TX_POWER_LOW), TX_POWER_HIGH);
-    const float lo = cal.loPwr;
-    const float hi = cal.hiPwr;
+    const float lo = txCal.loPwr;
+    const float hi = txCal.hiPwr;
     const float duty = lo + ((hi - lo) * (pwr - TX_POWER_LOW) / span);
 
     // Rounded to the nearest percent
     setApc(static_cast<uint32_t>(duty + 0.5f));
+}
+
+/**
+ * M17 TX deviation for the radio's 12.5 kHz deviation calibration at the TX
+ * frequency.
+ *
+ * @return REG_40 deviation tuning.
+ */
+static uint16_t m17TxDeviation()
+{
+    uint32_t dev = M17_TX_DEVIATION * txCal.txDevNarrow;
+
+    dev /= M17_TX_DEV_REF;
+
+    return std::min(dev, TX_DEV_MAX);
 }
 
 /**
@@ -148,7 +166,6 @@ void radio_setOpmode(const enum opmode mode)
 
     if (mode == OPMODE_M17) {
         bk4819_setAudioMode(&c62_bk4819, BK4819_AUDIO_BYPASS);
-        bk4819_setTxDeviation(&c62_bk4819, true, M17_TX_DEVIATION);
         // 12.5 kHz bandwidth mode; the M17 filters then replace its filters
         bk4819_setBandwidth(&c62_bk4819, BK4819_BW_12K5);
         bk4819_setRfFilter(&c62_bk4819, M17_RF_BW, M17_RF_BW_WEAK);
@@ -230,7 +247,7 @@ static void keyUp(const enum Band band)
     bk4819_setFrequency(&c62_bk4819, config->txFrequency);
 
     // Set the power before the PA starts, at the previous TX's APC voltage
-    setTxPower(band, config->txPower);
+    setTxPower(config->txPower);
     if (band == BND_VHF)
         gpioDev_set(PA_VHF_EN);
     else
@@ -258,7 +275,7 @@ void radio_enableTx()
         keyUp(band);
     } else {
         bk4819_setFrequency(&c62_bk4819, config->txFrequency);
-        setTxPower(band, config->txPower);
+        setTxPower(config->txPower);
     }
 
     if ((radioMode != OPMODE_M17) && (config->txToneEn == 1))
@@ -288,15 +305,34 @@ void radio_disableRtx()
 
 void radio_updateConfiguration()
 {
-    // Set bandwidth, only for analog FM mode
+    // TX calibration at the TX frequency, from the band its PA is in
+    switch (getBandFromFrequency(config->txFrequency)) {
+        case BND_VHF:
+            txCal = calibC62_interp(&calData.vhf, config->txFrequency);
+            break;
+
+        case BND_UHF:
+            txCal = calibC62_interp(&calData.uhf, config->txFrequency);
+            break;
+
+        default:
+            break;
+    }
+
+    // Bandwidth and deviation: M17 sets its bandwidth on the mode change
+    if (config->opMode == OPMODE_M17)
+        bk4819_setTxDeviation(&c62_bk4819, true, m17TxDeviation());
+
     if (config->opMode == OPMODE_FM) {
         switch (config->bandwidth) {
             case BW_12_5:
                 bk4819_setBandwidth(&c62_bk4819, BK4819_BW_12K5);
+                bk4819_setTxDeviation(&c62_bk4819, true, txCal.txDevNarrow);
                 break;
 
             case BW_25:
                 bk4819_setBandwidth(&c62_bk4819, BK4819_BW_25K);
+                bk4819_setTxDeviation(&c62_bk4819, true, txCal.txDevWide);
                 break;
 
             default:
