@@ -8,6 +8,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <hwconfig.h>
 #include <interfaces/radio.h>
+#include "audio_c62.h"
 #include "csk6_codec.h"
 
 /*
@@ -19,6 +20,11 @@
  */
 static K_MUTEX_DEFINE(boardMutex);
 static bool initialized;
+static bool beeping;       // The speaker is on for a beep or its tail
+static bool beepRequested; // A beep sounds, between start and stop
+
+static void beepEnded(struct k_work *work);
+static K_WORK_DEFINE(beepEnd, beepEnded);
 /* Active routes, by source and sink */
 static bool paths[SOURCE_MCU + 1][SINK_MCU + 1];
 
@@ -59,16 +65,27 @@ const struct audioDevice inputDevices[] = {
 };
 
 /**
- * Keep the speaker enabled while any active route plays to it.
+ * Keep the speaker enabled while any active route plays to it, or a beep
+ * sounds.
  */
 static void updateSpeaker(void)
 {
-    bool speaker = false;
+    bool speaker = beeping;
     for (size_t i = 0; i < ARRAY_SIZE(paths); i++)
         speaker |= paths[i][SINK_SPK];
 
     if (!IS_ENABLED(CONFIG_C62_SWD))
         gpio_pin_set_dt(&speaker_enable, speaker);
+}
+
+/**
+ * Codec callback, from its worker, once a stopped beep has played out: turn
+ * the speaker off from the system work queue, as the worker can't wait for
+ * the board lock.
+ */
+static void beepPlayed(void)
+{
+    k_work_submit(&beepEnd);
 }
 
 void audio_init(void)
@@ -77,7 +94,7 @@ void audio_init(void)
         gpio_pin_configure_dt(&speaker_enable, GPIO_OUTPUT_INACTIVE);
 
     gpio_pin_configure_dt(&dtmf_enable, GPIO_OUTPUT_INACTIVE);
-    initialized = csk6codec_init(&c62_codecCfg) == 0;
+    initialized = csk6codec_init(&c62_codecCfg, beepPlayed) == 0;
 }
 
 void audio_terminate(void)
@@ -121,6 +138,35 @@ void audio_disconnect(const enum AudioSource source, const enum AudioSink sink)
         updateSpeaker();
         if ((source == SOURCE_RTX) && (sink == SINK_SPK))
             radio_disableAfOutput();
+    }
+    k_mutex_unlock(&boardMutex);
+}
+
+static void beepEnded(struct k_work *work)
+{
+    (void)work;
+
+    // A beep started while this work was waiting for the lock: it keeps the
+    // speaker on, and the codec reports its end again
+    k_mutex_lock(&boardMutex, K_FOREVER);
+    if (!beepRequested) {
+        beeping = false;
+        updateSpeaker();
+    }
+    k_mutex_unlock(&boardMutex);
+}
+
+void audioC62_beep(uint16_t freq)
+{
+    if (!initialized)
+        return;
+
+    k_mutex_lock(&boardMutex, K_FOREVER);
+    csk6codec_setBeep(freq);
+    beepRequested = (freq != 0);
+    if (beepRequested) {
+        beeping = true;
+        updateSpeaker();
     }
     k_mutex_unlock(&boardMutex);
 }
