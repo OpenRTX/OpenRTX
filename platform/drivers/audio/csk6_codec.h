@@ -56,10 +56,12 @@ extern const struct audioDriver csk6_codec_audio_driver;
  * start the audio worker. Call once, at startup.
  *
  * @param cfg: codec configuration.
+ * @param beepDone: called from the audio worker once a stopped beep has left
+ * the DSP; it must not block, nor call the codec.
  * @return zero on success, a negative error code on failure, in which case
  * no worker runs.
  */
-int csk6codec_init(const struct csk6codecCfg *cfg);
+int csk6codec_init(const struct csk6codecCfg *cfg, void (*beepDone)(void));
 
 /**
  * Cancel streams, join the worker and release DSP audio resources. Call once,
@@ -90,6 +92,15 @@ int csk6codec_setRoute(enum AudioSource source, enum AudioSink sink,
  * @return peak from 0 to 32768, 0 while the microphone is not captured.
  */
 uint16_t csk6codec_getMicPeak(void);
+
+/**
+ * Play a tone on the speaker channel, mixed with whatever plays there, until
+ * stopped. Once stopped, playback goes on until the tone has left the DSP,
+ * then the codec calls the beepDone function given to csk6codec_init().
+ *
+ * @param freq: tone frequency in Hz, 0 to stop it.
+ */
+void csk6codec_setBeep(uint16_t freq);
 
 #ifdef __cplusplus
 }
