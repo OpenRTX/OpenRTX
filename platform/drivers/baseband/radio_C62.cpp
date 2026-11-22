@@ -49,6 +49,10 @@ static constexpr uint32_t TX_POWER_HIGH = 5000;
  */
 static constexpr uint8_t CTCSS_TX_GAIN = 65;
 
+// Use the same gain as the CTCSS tone for the tone burst
+static constexpr uint16_t TONE_BURST_FREQ = 1750;
+static constexpr uint8_t TONE_BURST_GAIN = 65;
+
 /*
  * C62 BK4819 settings for M17, on top of the audio bypass mode, from the
  * A36Plus profile: https://wiki.m17foundation.org/index.php?title=A36Plus
@@ -270,7 +274,7 @@ void radio_enableTx()
         return;
     }
 
-    // Once on air, a new configuration only retunes and sets power and tone
+    // Once on air, a new configuration only retunes and sets power and tones
     if ((radioStatus != TX) || (band != txBand)) {
         keyUp(band);
     } else {
@@ -283,13 +287,21 @@ void radio_enableTx()
     else
         bk4819_disableTxCtcss(&c62_bk4819);
 
+    // Tone burst in place of the microphone, while the UI asks for it
+    if ((radioMode == OPMODE_FM) && (config->toneEn == 1))
+        bk4819_enableTxTone(&c62_bk4819, TONE_BURST_FREQ, TONE_BURST_GAIN);
+    else
+        bk4819_disableTxTone(&c62_bk4819);
+
     radioStatus = TX;
 }
 
 void radio_disableRtx()
 {
-    if (radioStatus == TX)
+    if (radioStatus == TX) {
         bk4819_disableTxCtcss(&c62_bk4819);
+        bk4819_disableTxTone(&c62_bk4819);
+    }
 
     rfSwitchesOff();
 
