@@ -57,7 +57,9 @@ typedef struct {
 #ifdef CONFIG_CW
     uint8_t cwWpm      : 6;       /**< CW keyer speed, in WPM     */
     uint8_t cwEmission : 1;       /**< CW emission, enum cwEmission */
-    uint8_t _cwUnused  : 1;
+    uint8_t cwBreakIn  : 1;       /**< CW keying transmits        */
+    uint8_t cwReverse  : 1;       /**< CW dit and dah swapped     */
+    uint8_t _cwUnused  : 7;
 #endif
 } rtxStatus_t;
 
