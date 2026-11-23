@@ -5,24 +5,3 @@
 config BOARD_C62
 	bool "Retevis C62"
 	depends on SOC_CSK6
-
-menu "DSP Manipulation"
-
-config LSF_DSP
-	bool "DSP Manipulation"
-	default y
-	select FLASH
-	select FLASH_MAP
-
-if LSF_DSP
-
-DT_CHOSEN_LSF_DSP_FIRMWARE := lsf,dsp-firmware
-
-config LSF_DSP_LOAD_ON_BOOT
-	bool "Load DSP firmware on boot"
-	default y
-	depends on $(dt_chosen_enabled,$(DT_CHOSEN_LSF_DSP_FIRMWARE))
-
-endif # LSF_DSP
-
-endmenu
