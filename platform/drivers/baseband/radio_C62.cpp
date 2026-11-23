@@ -26,6 +26,8 @@ static enum opmode radioMode;     // Current operating mode
 static enum Band txBand;          // Band of the PA in use, during TX
 static bool rxCtcss;              // RX CTCSS detector set up
 static bool cwKeyDown;            // CW key down, while transmitting
+static bool usbRx;                // Receiver set up for USB
+static bool afOn;                 // AF output on, for the speaker
 
 /*
  * Time for the RF switches and the PLL to settle before RX or TX. Not from a
@@ -54,7 +56,8 @@ static constexpr uint8_t CTCSS_TX_GAIN = 65;
 static constexpr uint16_t TONE_BURST_FREQ = 1750;
 static constexpr uint8_t TONE_BURST_GAIN = 65;
 
-// CW keyed tone in F2A, 700 Hz
+// CW keyed tone in F2A. A1A is received in USB this much below the channel,
+// to beat at the same pitch.
 static constexpr uint16_t CW_TONE_FREQ = 700;
 // Gain of its own: the TX pre-emphasis gives a 700 Hz tone less deviation
 // than the 1750 Hz burst. CW always transmits at 12.5 kHz, where 30 deviates
@@ -239,13 +242,15 @@ bool radio_checkRxDigitalSquelch()
 
 void radio_enableAfOutput()
 {
-    // Only the RTX to speaker path opens it, and only FM uses that path
-    bk4819_setAfOutput(&c62_bk4819, BK4819_AF_FM);
+    // Only the RTX to speaker path opens it: FM, and CW in FM or USB
+    bk4819_setAfOutput(&c62_bk4819, cwA1a() ? BK4819_AF_USB : BK4819_AF_FM);
+    afOn = true;
 }
 
 void radio_disableAfOutput()
 {
     bk4819_setAfOutput(&c62_bk4819, BK4819_AF_MUTE);
+    afOn = false;
 }
 
 void radio_enableRx()
@@ -265,7 +270,20 @@ void radio_enableRx()
     else
         gpioDev_clear(LNA_UHF_EN);
 
-    bk4819_setFrequency(&c62_bk4819, config->rxFrequency);
+    // A1A beats at the CW pitch in USB, tuned below the channel
+    freq_t rxFrequency = config->rxFrequency;
+    if (cwA1a())
+        rxFrequency -= CW_TONE_FREQ;
+
+    bk4819_setFrequency(&c62_bk4819, rxFrequency);
+
+    // Only on a change, so that the other modes keep the receiver set-up
+    if (cwA1a() != usbRx) {
+        usbRx = cwA1a();
+        bk4819_setUsb(&c62_bk4819, usbRx);
+        if (afOn)
+            radio_enableAfOutput();
+    }
 
     rxCtcss = (radioMode != OPMODE_M17) && (config->rxToneEn == 1);
     if (radioMode == OPMODE_M17) {
