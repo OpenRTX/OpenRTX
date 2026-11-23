@@ -47,7 +47,16 @@ typedef enum
 }
 display_timer_t;
 
-struct oldSettings
+/**
+ * CW keyer speed range, in words per minute.
+ */
+enum cwSpeed
+{
+    CW_WPM_MIN = 5,
+    CW_WPM_MAX = 50,
+};
+
+typedef struct
 {
     uint8_t brightness;           // Display brightness
     uint8_t contrast;             // Display contrast
@@ -67,6 +76,11 @@ struct oldSettings
     bool    showBatteryIcon;      // Battery display true: icon, false: percentage
     bool    gpsSetTime;           // Use GPS to ajust RTC time
     char    M17_meta_text[53];    // M17 Meta Text to send
+#ifdef CONFIG_CW
+    uint8_t cw_wpm          : 6,  // CW keyer speed, in words per minute
+            cw_emission     : 1,  // CW emission, enum cwEmission
+            _reserved_cw    : 1;
+#endif
 }
 __attribute__((packed));
 
@@ -120,6 +134,16 @@ static const struct settings default_settings =
     false,                        // Do not check M17 CAN on RX
     false,                        // No battery icon
     0,                            // not used
+    false,                        // Check M17 CAN on RX
+    "",                           // Empty M17 destination
+    false,                        // Display battery icon
+    false,                        // Update RTC with GPS
+    "OpenRTX",                    // Default M17 meta text
+#ifdef CONFIG_CW
+    20,                           // CW keyer at 20 WPM
+    0,                            // CW emission A1A
+    0,                            // not used
+#endif
 };
 
 /**
