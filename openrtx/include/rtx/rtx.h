@@ -8,6 +8,7 @@
 #define RTX_H
 
 #include "core/datatypes.h"
+#include "hwconfig.h"
 #include <stdint.h>
 #include "core/cps.h"
 #include <pthread.h>
@@ -44,16 +45,22 @@ typedef struct {
     uint8_t m17_can : 4;          /**< M17 Channel Access Number     */
     bool canRxEn;                 /**< M17 Check CAN on RX           */
 
-    char source_address[10];      /**< M17 call source address    */
-    char destination_address[10]; /**< M17 call routing address   */
-    bool invertRxPhase;           /**< M17 RX phase inversion     */
-    bool lsfOk;                   /**  M17 LSF is valid           */
-    char M17_dst[10];             /**  M17 LSF destination        */
-    char M17_src[10];             /**  M17 LSF source             */
-    char M17_link[10];            /**  M17 LSF traffic originator */
-    char M17_refl[10];            /**  M17 LSF reflector module   */
-    char M17_meta_text[53];       /**< M17 Meta Text              */
-} rtxStatus_t;
+    char     source_address[10];       /**< M17 call source address    */
+    char     destination_address[10];  /**< M17 call routing address   */
+    bool     invertRxPhase;            /**< M17 RX phase inversion     */
+    bool     lsfOk;                    /**  M17 LSF is valid           */
+    char     M17_dst[10];              /**  M17 LSF destination        */
+    char     M17_src[10];              /**  M17 LSF source             */
+    char     M17_link[10];             /**  M17 LSF traffic originator */
+    char     M17_refl[10];             /**  M17 LSF reflector module   */
+    char     M17_meta_text[53];        /**< M17 Meta Text              */
+#ifdef CONFIG_CW
+    uint8_t  cwWpm      : 6,           /**< CW keyer speed, in WPM     */
+             cwEmission : 1,           /**< CW emission, enum cwEmission */
+             _cwUnused  : 1;
+#endif
+}
+rtxStatus_t;
 
 /**
  * \enum bandwidth Enumeration type defining the current rtx bandwidth.
@@ -66,11 +73,13 @@ enum bandwidth {
 /**
  * \enum opmode Enumeration type defining the current rtx operating mode.
  */
-enum opmode {
-    OPMODE_NONE = 0, /**< No opMode selected */
-    OPMODE_FM = 1,   /**< Analog FM          */
-    OPMODE_DMR = 2,  /**< DMR                */
-    OPMODE_M17 = 3   /**< M17                */
+enum opmode
+{
+    OPMODE_NONE = 0,        /**< No opMode selected */
+    OPMODE_FM   = 1,        /**< Analog FM          */
+    OPMODE_DMR  = 2,        /**< DMR                */
+    OPMODE_M17  = 3,        /**< M17                */
+    OPMODE_CW   = 4         /**< CW                 */
 };
 
 /**
