@@ -185,8 +185,8 @@ const char* settings_fm_items[] =
 };
 
 #ifdef CONFIG_CW
-const char *settings_cw_items[] =
-{
+const char *settings_cw_items[] = {
+    "Key",
     "Paddle",
 };
 #endif
@@ -2588,6 +2588,11 @@ void ui_updateFSM(bool *sync_rtx)
                             case CW_PADDLE:
                                 state.settings.cw_reverse =
                                     !state.settings.cw_reverse;
+                                *sync_rtx = true;
+                                break;
+                            case CW_KEY:
+                                state.settings.cw_straight =
+                                    !state.settings.cw_straight;
                                 *sync_rtx = true;
                                 break;
                         }
