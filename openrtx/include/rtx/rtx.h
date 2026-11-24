@@ -59,7 +59,8 @@ typedef struct {
     uint8_t cwEmission : 1;       /**< CW emission, enum cwEmission */
     uint8_t cwBreakIn  : 1;       /**< CW keying transmits        */
     uint8_t cwReverse  : 1;       /**< CW dit and dah swapped     */
-    uint8_t _cwUnused  : 7;
+    uint8_t cwStraight : 1;       /**< CW straight key on dit     */
+    uint8_t _cwUnused  : 6;
 #endif
 } rtxStatus_t;
 
