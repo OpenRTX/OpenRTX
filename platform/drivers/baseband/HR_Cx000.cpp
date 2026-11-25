@@ -111,7 +111,7 @@ void HR_Cx000< C6000_SpiOpModes >::setModLimit(const FmConfig cfg)
              wide ? FM_LIMIT_25 : FM_LIMIT_12P5);
 }
 
-ScopedChipSelect::ScopedChipSelect(const struct spiDevice *spi,
+ScopedChipSelect::ScopedChipSelect(const struct spiBus *spi,
                                    const struct gpioPin& cs) : spi(spi), cs(cs)
 {
     spi_acquire(spi);
