@@ -21,7 +21,7 @@
 #include "drivers/NVM/eeep.h"
 
 static const struct W25QxCfg cfg = {
-    .spi = (struct spiDevice *)&flash_spi,
+    .spi = (struct spiBus *)&flash_spi,
     .cs = { EFLASH_CS },
 };
 

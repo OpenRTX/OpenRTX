@@ -16,7 +16,7 @@
 #include "drivers/NVM/W25Qx.h"
 
 static const struct W25QxCfg eflashCfg = {
-    .spi = (const struct spiDevice *)&nvm_spi,
+    .spi = (const struct spiBus *)&nvm_spi,
     .cs = { FLASH_CS },
 };
 
