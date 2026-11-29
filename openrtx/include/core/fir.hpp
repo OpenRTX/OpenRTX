@@ -16,29 +16,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <numeric>
 #include <type_traits>
 
 /**
  * Class for FIR filter with configurable coefficients.
  * Adapted from the original implementation by Rob Riggs, Mobilinkd LLC.
  *
- * By default samples, coefficients and the accumulator are floats. For a
- * fixed-point filter, give integer types: the output is the accumulator
- * rounded, shifted right by FRAC and saturated to the sample type. FRAC
- * defaults to the value bits of an integer coefficient type, 15 for Q15
- * int16_t taps.
+ * Coefficients and the accumulator have the sample type unless given. With
+ * an integer accumulator wider than the coefficients, as for Q15 int16_t taps
+ * summed in an int32_t, the output is the accumulator rounded, shifted right
+ * by the coefficients' value bits and saturated to the sample type.
  *
- * @tparam N: number of coefficients.
  * @tparam T: type of the input and output samples.
+ * @tparam N: number of coefficients.
  * @tparam C: type of the coefficients.
  * @tparam A: type of the accumulator.
- * @tparam FRAC: fractional bits of the coefficients, 0 for floats.
  */
-template < size_t N, typename T = float, typename C = T, typename A = T,
-           unsigned FRAC = (std::numeric_limits< C >::is_integer
-                                ? std::numeric_limits< C >::digits
-                                : 0) >
+template < typename T, size_t N, typename C = T, typename A = T >
 class Fir
 {
 public:
@@ -77,8 +71,20 @@ public:
      */
     T operator()() const
     {
-        const A acc = std::inner_product(taps.begin(), taps.end(),
-                                         hist.begin() + pos, A(0));
+        A acc = 0;
+        size_t i;
+
+        // Unroll loop by 4
+        for (i = 0; i < (N & ~size_t(3)); i += 4) {
+            acc += static_cast< A >(hist[pos + i]) * taps[i];
+            acc += static_cast< A >(hist[pos + i + 1]) * taps[i + 1];
+            acc += static_cast< A >(hist[pos + i + 2]) * taps[i + 2];
+            acc += static_cast< A >(hist[pos + i + 3]) * taps[i + 3];
+        }
+
+        // Remaining taps
+        for (; i < N; i++)
+            acc += static_cast< A >(hist[pos + i]) * taps[i];
 
         return scale(acc, std::is_integral< T >());
     }
@@ -115,9 +121,9 @@ private:
      */
     static T scale(const A acc, std::true_type)
     {
-        static_assert(FRAC > 0, "Fixed-point taps need fractional bits");
-
-        const A out = (acc + (A(1) << (FRAC - 1))) >> FRAC;
+        // Half an output LSB, to round to nearest; 0 when FRAC is 0
+        const A half = (A(1) << FRAC) >> 1;
+        const A out = (acc + half) >> FRAC;
         return static_cast< T >(std::min< A >(
             std::max< A >(out, std::numeric_limits< T >::min()),
             std::numeric_limits< T >::max()));
@@ -130,6 +136,15 @@ private:
     {
         return static_cast< T >(acc);
     }
+
+    /**
+     * Fractional bits of the coefficients: Q-format taps (15 for int16_t)
+     * when the accumulator is wider, plain integers otherwise.
+     */
+    static constexpr unsigned FRAC = (std::numeric_limits< C >::is_integer
+                                      && (sizeof(A) > sizeof(C)))
+                                         ? std::numeric_limits< C >::digits
+                                         : 0;
 
     const std::array< C, N >& taps;    ///< FIR filter coefficients.
     std::array< T, 2 * N >    hist;    ///< History of past inputs.
