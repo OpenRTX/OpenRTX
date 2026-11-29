@@ -29,8 +29,8 @@ static constexpr std::array<int16_t, 64> LOWPASS8_TAPS = {
     100,  87,   65,   41,   20,   5,    -4,   -8,   -8,   -6,   -4,   -2,
 };
 
-using LowPass6Fir = Fir<LOWPASS6_TAPS.size(), int16_t, int16_t, int32_t>;
-using LowPass8Fir = Fir<LOWPASS8_TAPS.size(), int16_t, int16_t, int32_t>;
+using LowPass6Fir = Fir<int16_t, LOWPASS6_TAPS.size(), int16_t, int32_t>;
+using LowPass8Fir = Fir<int16_t, LOWPASS8_TAPS.size(), int16_t, int32_t>;
 
 int16_t dsp_dcBlockFilter(struct dcBlock *dcb, int16_t sample)
 {
@@ -105,9 +105,9 @@ static bool lowPassStep(struct lowPassDecimator *state, int16_t *sample)
     return true;
 }
 
-int dsp_lowPassInit(struct lowPassDecimator *state, uint8_t ratio)
+int dsp_lowPassInit(struct lowPassDecimator *state, uint16_t ratio)
 {
-    memset(state, 0, sizeof(*state));
+    dsp_resetState(*state);
 
     switch (ratio) {
         case 6:

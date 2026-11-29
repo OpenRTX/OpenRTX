@@ -92,8 +92,8 @@ bool dsp_decimator(struct decimatorState *state, int16_t *sample,
  */
 struct lowPassDecimator {
     void *fir;        ///< Filter for the ratio, owned by the decimator.
-    uint8_t ratio;    ///< Decimation ratio, 0 when not set up.
-    uint8_t count;    ///< Inputs since the last output.
+    uint16_t ratio;   ///< Decimation ratio, 0 when not set up.
+    uint16_t count;   ///< Inputs since the last output.
     bool initialized; ///< History primed on the first sample.
 };
 
@@ -114,7 +114,7 @@ struct lowPassDecimator {
  * @return 0 on success, -ENOTSUP if there is no filter for the ratio or
  * -ENOMEM if the filter could not be allocated.
  */
-int dsp_lowPassInit(struct lowPassDecimator *state, uint8_t ratio);
+int dsp_lowPassInit(struct lowPassDecimator *state, uint16_t ratio);
 
 /**
  * Run a single step of the low pass decimator.
