@@ -39,6 +39,10 @@ extern "C" {
 
 #define CONFIG_M17
 
+/* Message inbox and M17 SMS. */
+#define CONFIG_MESSAGES
+#define CONFIG_M17_SMS
+
 /* Software gain of the M17 microphone input, set for C62_ADC_MIC_GAIN_A/D */
 #define CONFIG_MIC_GAIN 13
 
