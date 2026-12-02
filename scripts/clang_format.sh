@@ -149,15 +149,9 @@ platform/drivers/NVM/AT24Cx.h
 platform/drivers/NVM/AT24Cx_GDx.c
 platform/drivers/NVM/W25Qx.c
 platform/drivers/NVM/W25Qx.h
-platform/drivers/NVM/eeep.c
-platform/drivers/NVM/eeep.h
 platform/drivers/NVM/flash_zephyr.c
 platform/drivers/NVM/flash_zephyr.h
-platform/drivers/NVM/nvmem_CS7000.c
-platform/drivers/NVM/nvmem_GDx.c
-platform/drivers/NVM/nvmem_MDx.c
 platform/drivers/NVM/nvmem_Mod17.c
-platform/drivers/NVM/nvmem_linux.c
 platform/drivers/NVM/nvmem_settings_MDx.c
 platform/drivers/NVM/nvmem_ttwrplus.c
 platform/drivers/SPI/spi_bitbang.c

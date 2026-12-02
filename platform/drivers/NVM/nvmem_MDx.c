@@ -1,58 +1,93 @@
 /*
  * SPDX-FileCopyrightText: Copyright 2020-2026 OpenRTX Contributors
- * 
+ *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #include "interfaces/nvmem.h"
-#include "interfaces/delays.h"
 #include "calibration/calibInfo_MDx.h"
-#include "core/nvmem_device.h"
 #include "drivers/SPI/spi_stm32.h"
-#include <string.h>
-#include "wchar.h"
+#include "core/nvmem_access.h"
+#include "core/settings.h"
 #include "core/utils.h"
+#include "core/vfo.h"
 #include "drivers/NVM/W25Qx.h"
+#include "drivers/NVM/eeep.h"
 
-static const struct W25QxCfg eflashCfg =
-{
-    #ifdef PLATFORM_MD9600
+static const struct W25QxCfg eflashCfg = {
+#ifdef PLATFORM_MD9600
     .spi = &spi2,
-    #else
+#else
     .spi = &nvm_spi,
-    #endif
-    .cs  = { FLASH_CS }
+#endif
+    .cs = { FLASH_CS },
 };
 
-W25Qx_DEVICE_DEFINE(eflash, eflashCfg)
-W25Qx_SECREG_DEFINE(secReg, eflashCfg)
+W25Qx_DEVICE_DEFINE(eflash, eflashCfg);
+W25Qx_SECREG_DEFINE(secReg, eflashCfg);
+EEEP_DEVICE_DEFINE(eeepDev1)
+EEEP_DEVICE_DEFINE(eeepDev2)
 
-static const struct nvmDescriptor nvmDevices[] =
-{
+static const struct nvmPartition eFlashPartitions[] = {
+    NVM_PART_DEFINE(0x000000, 0xFFB000), // Codeplug
+    NVM_PART_DEFINE(0xFFB000, 12288), // EEEP device 1 (VFO and settings part A)
+    NVM_PART_DEFINE(0xFFE000, 8194),  // EEEP device 2 (settings part B)
+};
+
+static const struct nvmPartition eeepDev1Partitions[] = {
+    NVM_PART_DEFINE(0x0000, 4096), // VFO
+    NVM_PART_DEFINE(0x1000, 4096), // Settings part A
+};
+
+static const struct nvmDescriptor nvmDevices[] = {
     {
-        .name       = "External flash",
-        .dev        = &eflash,
-        .baseAddr   = 0x00000000,
-        .size       = 0x1000000,    // 16 MB, 128 Mbit
-        .nbPart     = 0,
-        .partitions = NULL
+        .name = "External flash",
+        .dev = &eflash,
+        .baseAddr = 0x00000000,
+        .size = 0x1000000, // 16 MB, 128 Mbit
+        .nbPart = ARRAY_SIZE(eFlashPartitions),
+        .partitions = eFlashPartitions,
     },
     {
-        .name       = "Cal. data 1",
-        .dev        = &secReg,
-        .baseAddr   = 0x1000,
-        .size       = 0x100,        // 256 byte
-        .nbPart     = 0,
-        .partitions = NULL
+        .name = "Cal. data 1",
+        .dev = &secReg,
+        .baseAddr = 0x1000,
+        .size = 0x100, // 256 byte
+        .nbPart = 0,
+        .partitions = NULL,
     },
     {
-        .name       = "Cal. data 2",
-        .dev        = &secReg,
-        .baseAddr   = 0x2000,
-        .size       = 0x100,        // 256 byte
-        .nbPart     = 0,
-        .partitions = NULL
-    }
+        .name = "Cal. data 2",
+        .dev = &secReg,
+        .baseAddr = 0x2000,
+        .size = 0x100, // 256 byte
+        .nbPart = 0,
+        .partitions = NULL,
+    },
+    {
+        .name = "Hardware Info",
+        .dev = &secReg,
+        .baseAddr = 0x3000,
+        .size = 0x100, // 256 byte
+        .nbPart = 0,
+        .partitions = NULL,
+    },
+    {
+        .name = "Emulated EEPROM 1",
+        .dev = &eeepDev1,
+        .baseAddr = 0x0000,
+        .size = 0xFFFF,
+        .nbPart = ARRAY_SIZE(eeepDev1Partitions),
+        .partitions = eeepDev1Partitions,
+    },
+    {
+        .name = "Emulated EEPROM 2",
+        .dev = &eeepDev2,
+        .baseAddr = 0x0000,
+        .size = 0xFFFF,
+        .nbPart = 0,
+        .partitions = NULL,
+    },
 };
 
 const struct nvmTable nvmTab = {
@@ -62,15 +97,24 @@ const struct nvmTable nvmTab = {
 
 void nvm_init()
 {
-    #ifndef PLATFORM_MD9600
+#ifndef PLATFORM_MD9600
     gpio_setMode(FLASH_CLK, ALTERNATE | ALTERNATE_FUNC(5));
     gpio_setMode(FLASH_SDO, ALTERNATE | ALTERNATE_FUNC(5));
     gpio_setMode(FLASH_SDI, ALTERNATE | ALTERNATE_FUNC(5));
 
     spiStm32_init(&nvm_spi, 21000000, 0);
-    #endif
+#endif
 
     W25Qx_init(&eflash);
+    eeep_init(&eeepDev1, 0, 2); // Device 0, partition 2
+    eeep_init(&eeepDev2, 0, 3); // Device 0, partition 3
+
+    /*
+     * Settings: device 4, partition 2 and device 5
+     * VFO: device 4, partition 1
+     */
+    settings_init(4, 2, 5, NVM_PART_WHOLE_DEVICE);
+    vfo_init(4, 1);
 }
 
 void nvm_terminate()
@@ -83,57 +127,55 @@ void nvm_readCalibData(void *buf)
     uint32_t freqs[18];
 
     // Common calibration data between single and dual-band radios
-    struct CalData *calib = ((struct CalData *) buf);
+    struct CalData *calib = ((struct CalData *)buf);
 
     // Security register 1: base address 0x1000
-    nvm_devRead(&secReg, 0x1009, &(calib->freqAdjustMid), 1);
-    nvm_devRead(&secReg, 0x1010, calib->txHighPower, 9);
-    nvm_devRead(&secReg, 0x1020, calib->txLowPower, 9);
-    nvm_devRead(&secReg, 0x1030, calib->rxSensitivity, 9);
+    nvm_read(1, 0, 0x9, &(calib->freqAdjustMid), 1);
+    nvm_read(1, 0, 0x10, calib->txHighPower, 9);
+    nvm_read(1, 0, 0x20, calib->txLowPower, 9);
+    nvm_read(1, 0, 0x30, calib->rxSensitivity, 9);
 
     // Security register 2: base address 0x2000
-    nvm_devRead(&secReg, 0x2030, calib->sendIrange, 9);
-    nvm_devRead(&secReg, 0x2040, calib->sendQrange, 9);
-    nvm_devRead(&secReg, 0x2070, calib->analogSendIrange, 9);
-    nvm_devRead(&secReg, 0x2080, calib->analogSendQrange, 9);
-    nvm_devRead(&secReg, 0x20b0, ((uint8_t *) &freqs), 72);
+    nvm_read(2, 0, 0x30, calib->sendIrange, 9);
+    nvm_read(2, 0, 0x40, calib->sendQrange, 9);
+    nvm_read(2, 0, 0x70, calib->analogSendIrange, 9);
+    nvm_read(2, 0, 0x80, calib->analogSendQrange, 9);
+    nvm_read(2, 0, 0xb0, ((uint8_t *)&freqs), 72);
 
     /*
      * Frequency stored in calibration data is divided by ten: so, after
      * bcdToBin conversion, we have something like 40'135'000. To ajdust
      * things, frequency has to be multiplied by ten.
      */
-    for(uint8_t i = 0; i < 9; i++)
-    {
-        calib->rxFreq[i] = ((freq_t) bcdToBin(freqs[2*i])) * 10;
-        calib->txFreq[i] = ((freq_t) bcdToBin(freqs[2*i+1])) * 10;
+    for (uint8_t i = 0; i < 9; i++) {
+        calib->rxFreq[i] = ((freq_t)bcdToBin(freqs[2 * i])) * 10;
+        calib->txFreq[i] = ((freq_t)bcdToBin(freqs[2 * i + 1])) * 10;
     }
 
-    // Calibration data for dual-band radios only
-    #ifndef PLATFORM_MD3x0
-    mduv3x0Calib_t *cal = (mduv3x0Calib_t *) buf;
+// Calibration data for dual-band radios only
+#ifndef PLATFORM_MD3x0
+    mduv3x0Calib_t *cal = (mduv3x0Calib_t *)buf;
     struct CalData *vhfCal = &(cal->vhfCal);
 
     // Security register 1: base address 0x1000
-    nvm_devRead(&secReg, 0x100c, (&vhfCal->freqAdjustMid), 1);
-    nvm_devRead(&secReg, 0x1019, vhfCal->txHighPower, 5);
-    nvm_devRead(&secReg, 0x1029, vhfCal->txLowPower, 5);
-    nvm_devRead(&secReg, 0x1039, vhfCal->rxSensitivity, 5);
+    nvm_read(1, 0, 0x0c, (&vhfCal->freqAdjustMid), 1);
+    nvm_read(1, 0, 0x19, vhfCal->txHighPower, 5);
+    nvm_read(1, 0, 0x29, vhfCal->txLowPower, 5);
+    nvm_read(1, 0, 0x39, vhfCal->rxSensitivity, 5);
 
     // Security register 2: base address 0x2000
-    nvm_devRead(&secReg, 0x2039, vhfCal->sendIrange, 5);
-    nvm_devRead(&secReg, 0x2049, vhfCal->sendQrange, 5);
-    nvm_devRead(&secReg, 0x2079, vhfCal->analogSendIrange, 5);
-    nvm_devRead(&secReg, 0x2089, vhfCal->analogSendQrange, 5);
-    nvm_devRead(&secReg, 0x2000, ((uint8_t *) &freqs), 40);
+    nvm_read(2, 0, 0x39, vhfCal->sendIrange, 5);
+    nvm_read(2, 0, 0x49, vhfCal->sendQrange, 5);
+    nvm_read(2, 0, 0x79, vhfCal->analogSendIrange, 5);
+    nvm_read(2, 0, 0x89, vhfCal->analogSendQrange, 5);
+    nvm_read(2, 0, 0x00, ((uint8_t *)&freqs), 40);
 
     // Stored divided by ten, as the UHF ones
-    for(uint8_t i = 0; i < 5; i++)
-    {
-        vhfCal->rxFreq[i] = ((freq_t) bcdToBin(freqs[2*i])) * 10;
-        vhfCal->txFreq[i] = ((freq_t) bcdToBin(freqs[2*i+1])) * 10;
+    for (uint8_t i = 0; i < 5; i++) {
+        vhfCal->rxFreq[i] = ((freq_t)bcdToBin(freqs[2 * i])) * 10;
+        vhfCal->txFreq[i] = ((freq_t)bcdToBin(freqs[2 * i + 1])) * 10;
     }
-    #endif
+#endif
 }
 
 void nvm_readHwInfo(hwInfo_t *info)
@@ -142,54 +184,50 @@ void nvm_readHwInfo(hwInfo_t *info)
     uint16_t freqMax = 0;
 
     // Security register 3: base address 0x3000
-    nvm_devRead(&secReg, 0x3000, info->name, 8);
-    nvm_devRead(&secReg, 0x3014, &freqMin, 2);
-    nvm_devRead(&secReg, 0x3016, &freqMax, 2);
-    #ifdef PLATFORM_MD9600
-    nvm_devRead(&secReg, 0x3035, &info->hw_version, 1);
-    #else
-    nvm_devRead(&secReg, 0x301D, &info->hw_version, 1);
-    #endif
+    nvm_read(3, 0, 0x00, info->name, 8);
+    nvm_read(3, 0, 0x14, &freqMin, 2);
+    nvm_read(3, 0, 0x16, &freqMax, 2);
+#ifdef PLATFORM_MD9600
+    nvm_read(3, 0, 0x35, &info->hw_version, 1);
+#else
+    nvm_read(3, 0, 0x1D, &info->hw_version, 1);
+#endif
 
     // Ensure correct null-termination of device name by removing the 0xff.
-    for(uint8_t i = 0; i < sizeof(info->name); i++)
-    {
-        if(info->name[i] == 0xFF)
+    for (uint8_t i = 0; i < sizeof(info->name); i++) {
+        if (info->name[i] == 0xFF)
             info->name[i] = '\0';
     }
 
-    freqMin = ((uint16_t) bcdToBin(freqMin))/10;
-    freqMax = ((uint16_t) bcdToBin(freqMax))/10;
+    freqMin = ((uint16_t)bcdToBin(freqMin)) / 10;
+    freqMax = ((uint16_t)bcdToBin(freqMax)) / 10;
 
-    #ifdef PLATFORM_MD3x0
+#ifdef PLATFORM_MD3x0
     // Single band device, either VHF or UHF
-    if(freqMin < 200)
-    {
+    if (freqMin < 200) {
         info->vhf_maxFreq = freqMax;
         info->vhf_minFreq = freqMin;
-        info->vhf_band    = 1;
-    }
-    else
-    {
+        info->vhf_band = 1;
+    } else {
         info->uhf_maxFreq = freqMax;
         info->uhf_minFreq = freqMin;
-        info->uhf_band    = 1;
+        info->uhf_band = 1;
     }
-    #else
+#else
     // For dual band devices load the remaining data
     uint16_t vhf_freqMin = 0;
     uint16_t vhf_freqMax = 0;
 
-    nvm_devRead(&secReg, 0x3018, &vhf_freqMin, 2);
-    nvm_devRead(&secReg, 0x301a, &vhf_freqMax, 2);
+    nvm_read(3, 0, 0x18, &vhf_freqMin, 2);
+    nvm_read(3, 0, 0x1a, &vhf_freqMax, 2);
 
-    info->vhf_minFreq = ((uint16_t) bcdToBin(vhf_freqMin))/10;
-    info->vhf_maxFreq = ((uint16_t) bcdToBin(vhf_freqMax))/10;
+    info->vhf_minFreq = ((uint16_t)bcdToBin(vhf_freqMin)) / 10;
+    info->vhf_maxFreq = ((uint16_t)bcdToBin(vhf_freqMax)) / 10;
     info->uhf_minFreq = freqMin;
     info->uhf_maxFreq = freqMax;
     info->vhf_band = 1;
     info->uhf_band = 1;
-    #endif
+#endif
 }
 
 /**

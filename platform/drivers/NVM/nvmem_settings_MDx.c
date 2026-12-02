@@ -11,6 +11,35 @@
 #include "core/utils.h"
 #include "flash.h"
 
+typedef struct
+{
+    uint8_t mode;                  //< Operating mode
+
+    uint8_t bandwidth      : 2,    //< Bandwidth
+            rx_only        : 1,    //< 1 means RX-only channel
+            _unused        : 5;    //< Padding to 8 bits
+
+    uint32_t power;                //< Tx power, in mW
+
+    freq_t  rx_frequency;          //< RX Frequency, in Hz
+    freq_t  tx_frequency;          //< TX Frequency, in Hz
+
+    uint8_t scanList_index;        //< Scan List: None, ScanList1...250
+    uint8_t groupList_index;       //< Group List: None, GroupList1...128
+
+    char    name[CPS_STR_SIZE];    //< Channel name
+    char    descr[CPS_STR_SIZE];   //< Description of the channel
+    geo_t   ch_location;           //< Transmitter geolocation
+
+    union
+    {
+        fmInfo_t  fm;              //< Information block for FM channels
+        dmrInfo_t dmr;             //< Information block for DMR channels
+        m17Info_t m17;             //< Information block for M17 channels
+    };
+}
+__attribute__((packed)) oldChannel_t; // 59B
+
 /*
  * Data structures defining the memory layout used for saving and restore
  * of user settings and VFO configuration.
@@ -19,7 +48,7 @@ typedef struct
 {
     uint16_t   crc;
     settings_t settings;
-    channel_t  vfoData;
+    oldChannel_t  vfoData;
 }
 __attribute__((packed)) dataBlock_t;
 
@@ -76,7 +105,7 @@ static int findActiveBlock()
 
     // Check data validity
     uint16_t crc = crc_ccitt(&(memory->data[block].settings),
-                             sizeof(settings_t) + sizeof(channel_t));
+                             sizeof(settings_t) + sizeof(oldChannel_t));
     if(crc != memory->data[block].crc)
         return -2;
 
@@ -91,7 +120,7 @@ int nvm_readVfoChannelData(channel_t *channel)
     // Invalid data found
     if(block < 0) return -1;
 
-    memcpy(channel, &(memory->data[block].vfoData), sizeof(channel_t));
+    memcpy(channel, &(memory->data[block].vfoData), sizeof(oldChannel_t));
 
     return 0;
 }
@@ -134,9 +163,9 @@ int nvm_writeSettingsAndVfo(const settings_t *settings, const channel_t *vfo)
 
     dataBlock_t tmpBlock;
     memcpy((&tmpBlock.settings), settings, sizeof(settings_t));
-    memcpy((&tmpBlock.vfoData), vfo, sizeof(channel_t));
+    memcpy((&tmpBlock.vfoData), vfo, sizeof(oldChannel_t));
     tmpBlock.crc = crc_ccitt(&(tmpBlock.settings),
-                             sizeof(settings_t) + sizeof(channel_t));
+                             sizeof(settings_t) + sizeof(oldChannel_t));
 
     // New data is equal to the old one, avoid saving
     if((block != 0) && (tmpBlock.crc == prevCrc))

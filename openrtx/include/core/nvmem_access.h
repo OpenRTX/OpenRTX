@@ -14,6 +14,9 @@
 extern "C" {
 #endif
 
+#define NVM_PART_WHOLE_DEVICE (0)
+#define NVM_DEVICE_NONE (0xFFFFFFFF)
+
 /**
  * Obtain the descriptor of a given nonvolatile memory area.
  *
@@ -36,6 +39,15 @@ const struct nvmDescriptor *nvm_getDesc(const uint32_t index);
  */
 int nvm_getPart(const uint32_t idx, const uint32_t part,
                 struct nvmPartition *pInfo);
+
+/**
+ * Obtain the information of the device managing a nonvolatile memory area.
+ *
+ * @param index: index of the nonvolatile memory area.
+ * @return a pointer to the device info or NULL if the indexed memory area
+ * does not exist.
+ */
+const struct nvmInfo *nvm_getDevInfo(const uint32_t index);
 
 /**
  * Perform a byte-aligned read operation on a nonvolatile memory.
@@ -79,6 +91,15 @@ int nvm_write(const uint32_t idx, const uint32_t part, uint32_t offset,
  */
 int nvm_erase(const uint32_t idx, const uint32_t part, uint32_t offset,
               size_t size);
+
+/**
+ * Erase a nonvolatile memory partition.
+ *
+ * @param idx: index of the nonvolatile memory area.
+ * @param part: partition number.
+ * @return zero on success, a negative error code otherwise.
+ */
+int nvm_erasePartition(const uint32_t idx, const uint32_t part);
 
 #ifdef __cplusplus
 }

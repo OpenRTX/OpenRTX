@@ -37,6 +37,14 @@ int nvm_getPart(const uint32_t idx, const uint32_t part,
     return 0;
 }
 
+const struct nvmInfo *nvm_getDevInfo(const uint32_t index)
+{
+    if (index >= nvmTab.nbAreas)
+        return NULL;
+
+    return nvmTab.areas[index].dev->info;
+}
+
 int nvm_read(const uint32_t idx, const uint32_t part, uint32_t offset,
              void *data, size_t len)
 {
@@ -98,4 +106,19 @@ int nvm_erase(const uint32_t idx, const uint32_t part, uint32_t offset,
     offset += np.offset;
 
     return nvm_devErase(nvm->dev, nvm->baseAddr + offset, size);
+}
+
+int nvm_erasePartition(const uint32_t idx, const uint32_t part)
+{
+    const struct nvmDescriptor *nvm;
+    struct nvmPartition np;
+    int ret;
+
+    ret = nvm_getPart(idx, part, &np);
+    if (ret < 0)
+        return ret;
+
+    nvm = &nvmTab.areas[idx];
+
+    return nvm_devErase(nvm->dev, nvm->baseAddr + np.offset, np.size);
 }

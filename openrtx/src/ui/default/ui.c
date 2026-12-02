@@ -801,8 +801,8 @@ static void _ui_changeMacroLatch(bool newVal)
 #ifdef CONFIG_M17
 static inline void _ui_changeM17Can(int variation)
 {
-    uint8_t can = state.settings.m17_can;
-    state.settings.m17_can = (can + variation) % 16;
+    uint8_t can = state.channel.m17_can;
+    state.channel.m17_can = (can + variation) % 16;
 }
 #endif
 
@@ -1064,15 +1064,15 @@ static void _ui_fsm_menuMacro(kbd_msg_t msg, bool *sync_rtx)
 #endif // PLATFORM_TTWRPLUS
     {
 #ifdef CONFIG_KNOB_ABSOLUTE // If the radio has an absolute position knob
-        state.settings.sqlLevel = platform_getChSelector() - 1;
-        if(state.settings.sqlLevel > SLEVEL_MAX)
-            state.settings.sqlLevel = SLEVEL_MAX;
+        state.channel.sqlLevel = platform_getChSelector() - 1;
+        if(state.channel.sqlLevel > SLEVEL_MAX)
+            state.channel.sqlLevel = SLEVEL_MAX;
 #endif // CONFIG_KNOB_ABSOLUTE
-        if(state.settings.sqlLevel > 0)
+        if(state.channel.sqlLevel > 0)
         {
-            state.settings.sqlLevel -= 1;
+            state.channel.sqlLevel -= 1;
             *sync_rtx = true;
-            vp_announceSquelch(state.settings.sqlLevel, queueFlags);
+            vp_announceSquelch(state.channel.sqlLevel, queueFlags);
         }
     }
 
@@ -1083,19 +1083,19 @@ static void _ui_fsm_menuMacro(kbd_msg_t msg, bool *sync_rtx)
 #endif // PLATFORM_TTWRPLUS
     {
 #ifdef CONFIG_KNOB_ABSOLUTE
-        state.settings.sqlLevel = platform_getChSelector() - 1;
-        if(state.settings.sqlLevel > SLEVEL_MAX)
-            state.settings.sqlLevel = SLEVEL_MAX;
+        state.channel.sqlLevel = platform_getChSelector() - 1;
+        if(state.channel.sqlLevel > SLEVEL_MAX)
+            state.channel.sqlLevel = SLEVEL_MAX;
 #endif
         // Levels saved by older versions went up to 15
-        if(state.settings.sqlLevel > SLEVEL_MAX)
-            state.settings.sqlLevel = SLEVEL_MAX;
+        if(state.channel.sqlLevel > SLEVEL_MAX)
+            state.channel.sqlLevel = SLEVEL_MAX;
 
-        if(state.settings.sqlLevel < SLEVEL_MAX)
+        if(state.channel.sqlLevel < SLEVEL_MAX)
         {
-            state.settings.sqlLevel += 1;
+            state.channel.sqlLevel += 1;
             *sync_rtx = true;
-            vp_announceSquelch(state.settings.sqlLevel, queueFlags);
+            vp_announceSquelch(state.channel.sqlLevel, queueFlags);
         }
     }
 }
@@ -1534,7 +1534,7 @@ void ui_updateFSM(bool *sync_rtx)
                         {
                             _ui_textInputConfirm(ui_state.new_callsign);
                             // Save selected dst ID and disable input mode
-                            strncpy(state.settings.m17_dest, ui_state.new_callsign, 10);
+                            strncpy(state.channel.m17_dest, ui_state.new_callsign, 10);
                             ui_state.edit_mode = false;
                             *sync_rtx = true;
                             vp_announceM17Info(NULL,  ui_state.edit_mode,
@@ -1543,7 +1543,7 @@ void ui_updateFSM(bool *sync_rtx)
                         else if(msg.keys & KEY_HASH)
                         {
                             // Save selected dst ID and disable input mode
-                            strncpy(state.settings.m17_dest, "", 1);
+                            strncpy(state.channel.m17_dest, "", 1);
                             ui_state.edit_mode = false;
                             *sync_rtx = true;
                             vp_announceM17Info(NULL,  ui_state.edit_mode,
@@ -1724,14 +1724,14 @@ void ui_updateFSM(bool *sync_rtx)
                         {
                             _ui_textInputConfirm(ui_state.new_callsign);
                             // Save selected dst ID and disable input mode
-                            strncpy(state.settings.m17_dest, ui_state.new_callsign, 10);
+                            strncpy(state.channel.m17_dest, ui_state.new_callsign, 10);
                             ui_state.edit_mode = false;
                             *sync_rtx = true;
                         }
                         else if(msg.keys & KEY_HASH)
                         {
                             // Save selected dst ID and disable input mode
-                            strncpy(state.settings.m17_dest, "", 1);
+                            strncpy(state.channel.m17_dest, "", 1);
                             ui_state.edit_mode = false;
                             *sync_rtx = true;
                         }
@@ -2386,11 +2386,11 @@ void ui_updateFSM(bool *sync_rtx)
                             {
                                 _ui_textInputConfirm(ui_state.new_meta_text);
                                 // Save selected message and disable input mode
-                                strncpy(state.settings.M17_meta_text, ui_state.new_meta_text, 52);
+                                strncpy(state.channel.M17_meta_text, ui_state.new_meta_text, 52);
                                 ui_state.edit_meta_text = false;
                                 ui_state.edit_mode = false;
                                 vp_announceBuffer(&currentLanguage->metaText,
-                                                  false, true, state.settings.M17_meta_text);
+                                                  false, true, state.channel.M17_meta_text);
                             }
                             else if(msg.keys & KEY_ESC)
                             {
@@ -2398,7 +2398,7 @@ void ui_updateFSM(bool *sync_rtx)
                                 ui_state.edit_meta_text = false;
                                 ui_state.edit_mode = false;
                                 vp_announceBuffer(&currentLanguage->metaText,
-                                                  false, true, state.settings.M17_meta_text);
+                                                  false, true, state.channel.M17_meta_text);
                             }
                             else if(msg.keys & KEY_UP || msg.keys & KEY_DOWN ||
                                      msg.keys & KEY_LEFT || msg.keys & KEY_RIGHT)
