@@ -53,8 +53,8 @@ void SKY73210_setFrequency(const struct sky73210 *dev, const uint32_t freq,
 
     float clk = ((float)dev->refClk) / ((float)clkDiv);
     float K = ((float)freq) / clk;
-    float Ndiv = floor(K) - 32.0;
-    float Ndnd = round(262144 * (K - Ndiv - 32.0));
+    float Ndiv = floorf(K) - 32.0f;
+    float Ndnd = roundf(262144.0f * (K - Ndiv - 32.0f));
 
     /*
      * With PLL in fractional mode, dividend range is [-131017 +131071].
