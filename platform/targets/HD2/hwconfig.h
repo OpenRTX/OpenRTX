@@ -34,6 +34,9 @@ extern "C" {
 #define CONFIG_GPS
 #define CONFIG_NMEA_RBUF_SIZE 512
 
+/* AT1846S on-chip squelch comparator drives the FM RF squelch */
+#define CONFIG_RTX_RF_SQUELCH
+
 /* On-chip ADC channels (HR_C7000 ADC block). */
 enum AdcChannels {
     ADC_VBAT_CH = 2, /* battery pack, read through a 1:3 divider */
@@ -43,6 +46,7 @@ enum AdcChannels {
  * too; platform.c externs it locally to avoid a hwconfig.h <-> platform.h
  * include cycle (interfaces/platform.h already includes this file). */
 extern const struct Adc adc1;
+extern const struct i2cDevice i2c1; /* radio bus (AT1846S) */
 extern const struct i2cDevice i2c2; /* internal RTC bus */
 
 #ifdef __cplusplus

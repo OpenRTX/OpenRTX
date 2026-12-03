@@ -85,6 +85,11 @@ public:
      *
      * @param freq: VCO frequency.
      */
+#if defined(PLATFORM_HD2)
+    /* The HD2's AT1846SD needs a vendor-specific band-select (register 0x05)
+     * when tuning; it is defined out-of-line in AT1846S_HD2.cpp. */
+    void setFrequency(const freq_t freq);
+#else
     void setFrequency(const freq_t freq)
     {
         // AT1846S datasheet specifies a frequency step of 1/16th of kHz per bit.
@@ -101,6 +106,7 @@ public:
 
         reloadConfig();
     }
+#endif
 
     /**
      * Set the transmission and reception bandwidth.
@@ -192,6 +198,17 @@ public:
     }
 
     /**
+     * Read the internal squelch comparator (reg 0x1C sq_cmp), which combines
+     * RSSI and noise with the thresholds programmed in the chip.
+     *
+     * @return true if the squelch is open.
+     */
+    inline bool rxSquelchOpen()
+    {
+        return (i2c_readReg16(0x1C) & 0x0001) != 0;
+    }
+
+    /**
      * Turn off both transmission CTCSS tone and reception CTCSS tone decoding.
      */
     inline void disableCtcss()
@@ -243,6 +260,17 @@ public:
     {
         uint16_t value = (dev & 0x03FF) << 6;
         maskSetRegister(0x59, 0xFFC0, value);
+    }
+
+    /**
+     * Set the TX FM deviation of the CTCSS/CDCSS sub-audio tone alone
+     * (reg 0x59 c_dev), independently of the voice deviation.
+     *
+     * @param dev: sub-audio deviation, 6 bits.
+     */
+    inline void setSubAudioDeviation(const uint8_t dev)
+    {
+        maskSetRegister(0x59, 0x003F, dev & 0x3F);
     }
 
     /**
@@ -345,6 +373,21 @@ public:
         maskSetRegister(0x30, 0x0080, 0x0000);
     }
 
+    /**
+     * Write one register via I2C interface.
+     *
+     * @param reg: address of the register to be written.
+     * @param value: value to be written to the register.
+     */
+    void i2c_writeReg16(const uint8_t reg, const uint16_t value);
+
+    /**
+     * Read one register via I2C interface.
+     *
+     * @param reg: address of the register to be read.
+     */
+    uint16_t i2c_readReg16(const uint8_t reg);
+
 private:
 
     /**
@@ -389,21 +432,6 @@ private:
      * Initialise the I2C interface.
      */
     void i2c_init();
-
-    /**
-     * Write one register via I2C interface.
-     *
-     * @param reg: address of the register to be written.
-     * @param value: value to be written to the register.
-     */
-    void i2c_writeReg16(const uint8_t reg, const uint16_t value);
-
-    /**
-     * Read one register via I2C interface.
-     *
-     * @param reg: address of the register to be read.
-     */
-    uint16_t i2c_readReg16(const uint8_t reg);
 
     /**
      * This function returns the value to be written into the AT1846S CTCSS

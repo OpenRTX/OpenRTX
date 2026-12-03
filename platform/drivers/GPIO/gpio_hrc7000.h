@@ -40,24 +40,23 @@ void gpio_setMode(const void *port, const uint8_t pin, const uint16_t mode);
 /**
  * Set gpio pin to high logic level.
  *
- * @param port: gpio port.
- * @param pin: gpio pin number.
- */
-static inline void gpio_setPin(const void *port, const uint8_t pin)
-{
-    ((GPIO_TypeDef *)port)->DR |= (1u << pin);
-}
-
-/**
- * Set gpio pin to low logic level.
+ * The DW_apb_gpio has no atomic bit-set/clear register, so this is a
+ * read-modify-write of the port DR, done under the Miosix global IRQ lock:
+ * a port (e.g. GPIOB) is shared between threads, and an unprotected RMW can
+ * lose a concurrent update.
  *
  * @param port: gpio port.
  * @param pin: gpio pin number.
  */
-static inline void gpio_clearPin(const void *port, const uint8_t pin)
-{
-    ((GPIO_TypeDef *)port)->DR &= ~(1u << pin);
-}
+void gpio_setPin(const void *port, const uint8_t pin);
+
+/**
+ * Set gpio pin to low logic level. Atomic, see gpio_setPin().
+ *
+ * @param port: gpio port.
+ * @param pin: gpio pin number.
+ */
+void gpio_clearPin(const void *port, const uint8_t pin);
 
 /**
  * Read gpio pin's logic level.

@@ -52,4 +52,20 @@
 #define KBD_ROW(n) GPIOC, (KBD_ROW_SHIFT + (n))
 #define KBD_COL(n) GPIOC, (KBD_COL_SHIFT + (n))
 
-#endif /* HD2_PINMAP_H */
+/* GPIOB analog-FM audio-path pins. Live-verified 2026-06-11. */
+#define SPKR_AMP GPIOB, 4     /* speaker-amp mute, active-LOW (LOW = on) */
+#define AUDIO_ROUTE GPIOB, 10 /* RX-audio route, LOW = routed */
+
+/*
+ * Speaker-amp analog path select (not a gain control):
+ *   HIGH = AT1846S analog demod (analog-FM RX; LOW here is near-inaudible)
+ *   LOW  = codec-DAC lineout (MCU beep / voice-prompt playback; HIGH here
+ *          leaves the codec DAC silent)
+ */
+#define SPKR_PATH_SEL GPIOB, 17
+
+/* GPIOB analog-FM TX board pins. */
+#define BAND_SEL GPIOB, 19 /* VHF/UHF band select: HIGH >= 300 MHz */
+#define MIC_PATH GPIOB, 3  /* TX mic-path gate: HIGH while keyed */
+
+#endif                     /* HD2_PINMAP_H */

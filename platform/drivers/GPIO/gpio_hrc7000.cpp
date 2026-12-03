@@ -5,6 +5,9 @@
  */
 
 #include "drivers/GPIO/gpio_hrc7000.h"
+#include <miosix.h>
+
+using namespace miosix;
 
 void gpio_setMode(const void *port, const uint8_t pin, const uint16_t mode)
 {
@@ -30,4 +33,21 @@ void gpio_setMode(const void *port, const uint8_t pin, const uint16_t mode)
             g->DDR &= ~(1u << pin); /* input direction */
             break;
     }
+}
+
+/*
+ * GlobalIrqLock rather than FastGlobalIrqLock: it nests, so these remain safe
+ * to call with interrupts already disabled (from an IRQ handler, inside another
+ * critical section, or during early boot before the kernel starts).
+ */
+void gpio_setPin(const void *port, const uint8_t pin)
+{
+    GlobalIrqLock lock;
+    ((GPIO_TypeDef *)port)->DR |= (1u << pin);
+}
+
+void gpio_clearPin(const void *port, const uint8_t pin)
+{
+    GlobalIrqLock lock;
+    ((GPIO_TypeDef *)port)->DR &= ~(1u << pin);
 }
