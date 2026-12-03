@@ -46,9 +46,11 @@ bool codec_startEncode(const pathId path);
  * is already an operation in progress, this function returns false.
  *
  * @param path: audio path for decoded audio.
+ * @param gain: integer gain applied to the decoded samples, saturating; 1 for
+ * none.
  * @return true on success, false on failure.
  */
-bool codec_startDecode(const pathId path);
+bool codec_startDecode(const pathId path, const uint8_t gain);
 
 /**
  * Stop an ongoing encoding or decoding operation.
