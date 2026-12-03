@@ -294,6 +294,16 @@ void radio_enableRx()
     AK2365A_init(&detector);
     AK2365A_setFilterBandwidth(&detector, AK2365A_BPF_6);
 
+    // HR_C6000 RX audio filters for the channel bandwidth
+    if(config->opMode == OPMODE_FM)
+    {
+        FmConfig rxCfg = FmConfig::BPF_EN | FmConfig::PREEMPH_EN;
+        if(config->bandwidth != BW_12_5)
+            rxCfg = rxCfg | FmConfig::RX_BW_25kHz;
+
+        C6000.setAnalogRxConfig(rxCfg);
+    }
+
     // Start sampling of CTCSS signal, if enabled
     if((config->opMode == OPMODE_FM) && (config->rxToneEn == true))
     {
