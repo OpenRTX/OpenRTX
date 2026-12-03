@@ -172,7 +172,11 @@ void HR_Cx000< M >::fmMode()
     writeReg(M::CONFIG, 0x00, 0x3F);  // Reset DMR and physical layer
     writeReg(M::CONFIG, 0x10, 0x80);  // Modulator mode FM
     writeReg(M::CONFIG, 0x35, 0x20);  // FM deviation coefficient
-    writeReg(M::CONFIG, 0x3E, 0x06);  // FM receiving end modulation frequency offset coefficient
+    // FM_dev_coef_r sets the RX audio gain, as 1/value, ahead of a fixed limit
+    // in the chip; 0x0A leaves headroom for full deviation. HR_C6000 datasheet,
+    // page 73:
+    // https://github.com/OpenRTX/OpenRTX-external-docs/blob/main/Datasheets%20and%20refmans/HR_Cx000/HR_C6000_translated.pdf
+    writeReg(M::CONFIG, 0x3E, 0x0A);  // FM RX deviation coefficient
     writeReg(M::CONFIG, 0x81, 0x00);  // InterClass1Mask, all interrupts masked
     writeReg(M::CONFIG, 0x60, 0x00);  // TransControl, all off
     writeReg(M::CONFIG, 0x34, 0xBC);  // Band pass filter on, pre-emphasis on, wide bandwidth, 25kHz bandiwdth, RX bandwidth 25kHz
