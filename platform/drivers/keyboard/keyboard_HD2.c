@@ -135,8 +135,9 @@ keyboard_t kbd_getKeys()
         }
     }
 
+    /* SK1 is the MONI key: hold it and press 5 to switch FM/M17 */
     if (gpio_readPin(SK1_SW) == 0u)
-        keys |= KEY_F1;
+        keys |= KEY_MONI;
     if (gpio_readPin(EMER_SW) == 0u)
         keys |= KEY_F2;
 
