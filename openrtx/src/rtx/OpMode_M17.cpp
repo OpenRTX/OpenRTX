@@ -170,6 +170,12 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
         startRx = false;
     }
 
+#ifdef PLATFORM_HD2
+    // The HD2 has no baseband input stream, so update() below never blocks.
+    // Sleep here to keep the rtx thread from starving the other tasks.
+    sleepFor(0, 30);
+#endif
+
     bool newData = demodulator.update(invertRxPhase);
     bool lock    = demodulator.isLocked();
 
