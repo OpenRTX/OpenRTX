@@ -210,5 +210,5 @@ void HR_Cx000< M >::stopAnalogTx()
 {
     writeReg(M::CONFIG, 0x60, 0x00);    // Stop analog transmission
     writeReg(M::CONFIG, 0xE0, 0xC9);    // Codec enabled, LineIn1, LineOut2, I2S slave mode
-    writeReg(M::CONFIG, 0x34, 0x98);    // FM bpf enabled, 25kHz bandwidth
+    writeReg(M::CONFIG, 0x34, 0xBC);    // Back to the RX setting of fmMode(), de-emphasis on
 }
