@@ -35,6 +35,7 @@
 #endif
 
 static pathId audioPath;
+static uint8_t decodeGain;
 
 static uint8_t initCnt = 0;
 static bool running;
@@ -53,7 +54,8 @@ static uint64_t dataBuffer[BUF_SIZE];
 
 static void *encodeFunc(void *arg);
 static void *decodeFunc(void *arg);
-static bool startThread(const pathId path, void *(*func)(void *));
+static bool startThread(const pathId path, void *(*func)(void *),
+                        const uint8_t gain);
 static void stopThread();
 
 void codec_init()
@@ -86,12 +88,12 @@ void codec_terminate()
 
 bool codec_startEncode(const pathId path)
 {
-    return startThread(path, encodeFunc);
+    return startThread(path, encodeFunc, 1);
 }
 
-bool codec_startDecode(const pathId path)
+bool codec_startDecode(const pathId path, const uint8_t gain)
 {
-    return startThread(path, decodeFunc);
+    return startThread(path, decodeFunc, gain);
 }
 
 void codec_stop(const pathId path)
@@ -334,11 +336,10 @@ static void *decodeFunc(void *arg)
         if (newData) {
             codec2_decode(codec2, audioBuf, ((uint8_t *)&frame));
 
-#ifdef PLATFORM_MD3x0
-            // Bump up volume a little bit, as on MD3x0 is quite low
-            for (size_t i = 0; i < CODEC2_FRAME_SAMPLES; i++)
-                audioBuf[i] *= 2;
-#endif
+            if (decodeGain > 1) {
+                for (size_t i = 0; i < CODEC2_FRAME_SAMPLES; i++)
+                    audioBuf[i] = s16_mulSat(audioBuf[i], decodeGain);
+            }
 
         } else {
             memset(audioBuf, 0x00, CODEC2_FRAME_SAMPLES * sizeof(int16_t));
@@ -360,7 +361,8 @@ static void *decodeFunc(void *arg)
     return NULL;
 }
 
-static bool startThread(const pathId path, void *(*func)(void *))
+static bool startThread(const pathId path, void *(*func)(void *),
+                        const uint8_t gain)
 {
     // Bad incoming path
     if (audioPath_getStatus(path) != PATH_OPEN)
@@ -390,6 +392,7 @@ static bool startThread(const pathId path, void *(*func)(void *))
 
     running = true;
     audioPath = path;
+    decodeGain = gain;
     pthread_mutex_unlock(&init_mutex);
 
     readPos = 0;

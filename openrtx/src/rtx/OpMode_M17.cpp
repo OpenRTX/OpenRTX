@@ -12,6 +12,7 @@
 #include "protocols/M17/PacketFrame.hpp"
 #include "rtx/OpMode_M17.hpp"
 #include "core/audio_codec.h"
+#include "hwconfig.h"
 #include <errno.h>
 #include "core/gps.h"
 #include "core/state.h"
@@ -24,6 +25,13 @@
 #include "interfaces/platform.h"
 
 extern mod17Calib_t mod17CalData;
+#endif
+
+/*
+ * Gain on the decoded voice of received M17 calls.
+ */
+#ifndef CONFIG_M17_DECODE_GAIN
+#define CONFIG_M17_DECODE_GAIN 1
 #endif
 
 using namespace std;
@@ -309,7 +317,7 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
                 if ((type == FrameType::STREAM) && (pthSts == PATH_OPEN)) {
                     // (re)start codec2 module if not already up
                     if (codec_running() == false)
-                        codec_startDecode(rxAudioPath);
+                        codec_startDecode(rxAudioPath, CONFIG_M17_DECODE_GAIN);
 
                     StreamFrame sf = decoder.getStreamFrame();
                     codec_pushFrame(sf.data(), false);
