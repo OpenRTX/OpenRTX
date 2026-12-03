@@ -70,7 +70,7 @@ extern const struct gpsDevice gps;
 #define CONFIG_VIBRATION
 
 /* Microphone audio input */
-#define CONFIG_MIC_GAIN 32
+#define CONFIG_MIC_GAIN 45
 #define CONFIG_MIC_OVERSAMPLE 6
 
 /* M17 decoded voice gain, so M17 plays as loud as FM */
