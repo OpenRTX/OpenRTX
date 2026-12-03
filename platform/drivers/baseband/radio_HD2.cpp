@@ -32,6 +32,7 @@
 #include "interfaces/radio.h"
 #include "interfaces/delays.h"
 #include "drivers/baseband/AT1846S.h"
+#include "drivers/baseband/fsk4Hrc7000.h"
 #include "hwconfig.h" /* i2c1 device instance (radio bus) */
 #include "pinmap.h"   /* BAND_SEL / MIC_PATH */
 #include "drivers/GPIO/gpio_hrc7000.h"
@@ -41,6 +42,14 @@ static const rtxStatus_t *config;              // Radio configuration pointer
 static enum opstatus radioStatus;              // Current operating status
 static Band currRxBand = BND_NONE;             // Current RX band
 static AT1846S &at1846s = AT1846S::instance(); // AT1846S driver (singleton)
+static bool fsk4Keyed = false; // TX keyed on the 4FSK modulator (M17)
+
+/*
+ * HR_C7000 4FSK modulator deviation for M17: RF_MOD_BIAS reduce byte, lower
+ * is more deviation. M17's +/-2.4 kHz outer deviation is about 1.235x DMR's;
+ * 12 decoded on air (2026-06-20), the vendor DMR value is 0x19.
+ */
+static constexpr uint8_t M17_DEV_REDUCE = 12;
 
 static void hd2_at1846s_rx_audio_config();
 static void hd2_modem_fm_boot_init();
@@ -111,12 +120,15 @@ void radio_setOpmode(const enum opmode mode)
 {
     switch (mode) {
         case OPMODE_FM:
+        case OPMODE_M17:
+            // M17 goes through the AT1846S FM bank: the HR_C7000 4FSK
+            // modulator drives the varactors, as for analog FM
             at1846s.setOpMode(AT1846S_OpMode::FM);
             break;
 
         default:
-            /* DMR / M17 / broadcast-FM are out of scope for this FM-only
-             * build; leave the transceiver as-is. */
+            /* DMR and broadcast FM are not supported; leave the transceiver
+             * as-is. */
             break;
     }
 }
@@ -263,6 +275,61 @@ static void hd2_fm_tx_unkey()
     at1846s.i2c_writeReg16(0x59, 0x0b90u); // restore RX mixer gain (chip init)
 }
 
+/* ---------------------------------------------------------------------- *
+ *  M17 TX key / unkey: the HR_C7000 4FSK modulator drives the AT1846S
+ *  digital modulation path.  The modulator itself streams symbols once
+ *  M17::Modulator starts it; here only the RF chain is set up.  AT1846S
+ *  values are the vendor V2.1.3 DMR-TX recipe, verified on air for M17.
+ * ---------------------------------------------------------------------- */
+static void hd2_m17_tx_key(const uint32_t txFreq, const uint32_t txPower)
+{
+    // 12.5 kHz channel: the 25 kHz bank over-deviates 4FSK about 2x and
+    // m17-demod cannot recover the symbols.  0x0C90 = narrow FM, no tone.
+    at1846s.setBandwidth(AT1846S_BW::_12P5);
+    at1846s.setFrequency(txFreq);
+    at1846s.setTxDeviation(0x32);
+    at1846s.setSubAudioDeviation(0x10);
+
+    if (txFreq >= 300000000u)
+        gpio_setPin(BAND_SEL);
+    else
+        gpio_clearPin(BAND_SEL);
+
+    fsk4Hrc7000_setup(M17_DEV_REDUCE);
+
+    uint16_t apc, padrv;
+    hd2_txpower_levels(txPower, &apc, &padrv);
+
+    DAC_HW->PD_MODE_EN &= ~0x2u; // ch B low-power mode off
+    DAC_HW->PD_CTRL &= ~0x2u;    // ch B power up
+    DAC_HW->DATA_B = apc;
+    at1846s.setPaDrive(padrv);
+
+    at1846s.i2c_writeReg16(0x40, 0x0031u); // digital modulation path
+    at1846s.i2c_writeReg16(0x58, 0xbcfdu);
+    at1846s.i2c_writeReg16(0x44, 0x0ad1u);
+    at1846s.i2c_writeReg16(0x33, 0x45f5u);
+    at1846s.i2c_writeReg16(0x3a, 0x00c9u);
+    at1846s.i2c_writeReg16(0x30, 0x4006u);
+    at1846s.i2c_writeReg16(0x30, 0x4046u); // tx_on
+
+    fsk4Keyed = true;
+}
+
+static void hd2_m17_tx_unkey()
+{
+    DAC_HW->DATA_B = 0u;                   // APC drive to zero first
+    at1846s.i2c_writeReg16(0x30, 0x4006u); // tx_on off (dekey)
+    at1846s.setPaDrive(0x09);              // restore chip-init padrv
+    DAC_HW->PD_CTRL |= 0x2u;               // APC DAC ch B power down
+    fsk4Hrc7000_release();
+    at1846s.i2c_writeReg16(0x59, 0x0b90u); // restore RX mixer gain (chip init)
+
+    // 0x58/0x44/0x33/0x3a and the bandwidth are rewritten by the next
+    // radio_enableRx() (hd2_at1846s_rx_audio_config)
+    fsk4Keyed = false;
+}
+
 void radio_enableTx()
 {
     /*
@@ -283,11 +350,15 @@ void radio_enableTx()
     if (getBandFromFrequency(config->txFrequency) == BND_NONE)
         return;
 
-    // Key the analog-FM TX path via the shared canonical recipe (the SINGLE
-    // register sequence -- see hd2_fm_tx_key).
-    hd2_fm_tx_key(config->txFrequency, config->txPower,
-                  config->bandwidth == BW_12_5, config->txToneEn,
-                  config->txTone);
+    if (config->opMode == OPMODE_M17) {
+        hd2_m17_tx_key(config->txFrequency, config->txPower);
+    } else {
+        // Key the analog-FM TX path via the shared canonical recipe (the
+        // SINGLE register sequence -- see hd2_fm_tx_key).
+        hd2_fm_tx_key(config->txFrequency, config->txPower,
+                      config->bandwidth == BW_12_5, config->txToneEn,
+                      config->txTone);
+    }
 
     radioStatus = TX;
 }
@@ -300,7 +371,9 @@ void radio_disableRtx()
      * RX-side work_mode.  Order mirrors the verified bring-up: carrier
      * off before the modulator so we don't radiate an unmodulated blip.
      */
-    if (radioStatus == TX)
+    if (fsk4Keyed)
+        hd2_m17_tx_unkey();
+    else if (radioStatus == TX)
         hd2_fm_tx_unkey(); // shared canonical FM-TX teardown
 
     // Drop both RX and TX on the chip side and silence any tone output.
