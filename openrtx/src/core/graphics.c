@@ -81,7 +81,8 @@ static const GFXfont fonts[] = {
 
 /* This specialization is meant for an RGB565 pixel format: each pixel is a
  * 16-bit word holding red in the five high bits, green in the middle six and
- * blue in the five low bits.
+ * blue in the five low bits. Displays taking the high byte first define
+ * CONFIG_PIX_FMT_RGB565_BE in addition, see _fbOrder().
  */
 
 #define PIXEL_T uint16_t
@@ -123,6 +124,23 @@ static uint16_t _blendChannel(uint16_t old_pixel, uint16_t new_pixel,
     uint32_t value = ((255 - alpha) * old_value + alpha * new_value) / 255;
 
     return value & mask;
+}
+
+/**
+ * Convert a pixel between the CPU byte order and the framebuffer one, which is
+ * big endian when CONFIG_PIX_FMT_RGB565_BE is defined. The same conversion
+ * applies in both directions.
+ *
+ * @param pixel: pixel to convert.
+ * @return converted pixel.
+ */
+static inline uint16_t _fbOrder(uint16_t pixel)
+{
+#ifdef CONFIG_PIX_FMT_RGB565_BE
+    return __builtin_bswap16(pixel);
+#else
+    return pixel;
+#endif
 }
 
 #elif defined CONFIG_PIX_FMT_BW
@@ -217,20 +235,20 @@ inline void gfx_setPixel(point_t pos, color_t color)
         return; // off the screen
 
 #ifdef CONFIG_PIX_FMT_RGB565
+    uint16_t *fbPixel = &framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH];
+    uint16_t pixel = _true2highColor(color);
+
     // Blend old pixel value and new one
     if (color.alpha < 255) {
         uint8_t alpha = color.alpha;
-        uint16_t new_pixel = _true2highColor(color);
-        uint16_t old_pixel = framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH];
-        uint16_t pixel =
-            _blendChannel(old_pixel, new_pixel, alpha, RGB565_RED_MASK)
-            | _blendChannel(old_pixel, new_pixel, alpha, RGB565_GREEN_MASK)
-            | _blendChannel(old_pixel, new_pixel, alpha, RGB565_BLUE_MASK);
-        framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH] = pixel;
-    } else {
-        framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH] =
-            _true2highColor(color);
+        uint16_t old_pixel = _fbOrder(*fbPixel);
+
+        pixel = _blendChannel(old_pixel, pixel, alpha, RGB565_RED_MASK)
+              | _blendChannel(old_pixel, pixel, alpha, RGB565_GREEN_MASK)
+              | _blendChannel(old_pixel, pixel, alpha, RGB565_BLUE_MASK);
     }
+
+    *fbPixel = _fbOrder(pixel);
 #elif defined CONFIG_PIX_FMT_BW
     // Ignore more than half transparent pixels
     if (color.alpha >= 128) {
