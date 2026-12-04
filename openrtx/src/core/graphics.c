@@ -79,31 +79,50 @@ static const GFXfont fonts[] = {
 
 #ifdef CONFIG_PIX_FMT_RGB565
 
-/* This specialization is meant for an RGB565 little endian pixel format.
- * Thus, to accomodate for the endianness, the fields in struct rgb565_t have to
- * be written in reversed order.
- *
- * For more details about endianness and bitfield structs see the following web
- * page: http://mjfrazer.org/mjfrazer/bitfields/
+/* This specialization is meant for an RGB565 pixel format: each pixel is a
+ * 16-bit word holding red in the five high bits, green in the middle six and
+ * blue in the five low bits.
  */
 
-#define PIXEL_T rgb565_t
+#define PIXEL_T uint16_t
 #define FB_SIZE (CONFIG_SCREEN_HEIGHT * CONFIG_SCREEN_WIDTH)
 
-typedef struct {
-    uint16_t b : 5;
-    uint16_t g : 6;
-    uint16_t r : 5;
-} rgb565_t;
+enum rgb565Mask {
+    RGB565_RED_MASK = 0xF800,
+    RGB565_GREEN_MASK = 0x07E0,
+    RGB565_BLUE_MASK = 0x001F,
+};
 
-static rgb565_t _true2highColor(color_t true_color)
+/**
+ * Convert a color to an RGB565 pixel, in the CPU byte order.
+ *
+ * @param true_color: color to convert.
+ * @return the RGB565 pixel.
+ */
+static uint16_t _true2highColor(color_t true_color)
 {
-    rgb565_t high_color;
-    high_color.r = true_color.r >> 3;
-    high_color.g = true_color.g >> 2;
-    high_color.b = true_color.b >> 3;
+    return ((true_color.r << 8) & RGB565_RED_MASK)
+         | ((true_color.g << 3) & RGB565_GREEN_MASK) | (true_color.b >> 3);
+}
 
-    return high_color;
+/**
+ * Blend one channel of two RGB565 pixels, without moving it out of its place
+ * in the pixel word.
+ *
+ * @param old_pixel: pixel in the framebuffer.
+ * @param new_pixel: pixel being drawn.
+ * @param alpha: opacity of the new pixel, from 0 to 255.
+ * @param mask: bits of the channel.
+ * @return the blended channel, at its place in the pixel word.
+ */
+static uint16_t _blendChannel(uint16_t old_pixel, uint16_t new_pixel,
+                              uint8_t alpha, uint16_t mask)
+{
+    uint32_t old_value = old_pixel & mask;
+    uint32_t new_value = new_pixel & mask;
+    uint32_t value = ((255 - alpha) * old_value + alpha * new_value) / 255;
+
+    return value & mask;
 }
 
 #elif defined CONFIG_PIX_FMT_BW
@@ -201,12 +220,12 @@ inline void gfx_setPixel(point_t pos, color_t color)
     // Blend old pixel value and new one
     if (color.alpha < 255) {
         uint8_t alpha = color.alpha;
-        rgb565_t new_pixel = _true2highColor(color);
-        rgb565_t old_pixel = framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH];
-        rgb565_t pixel;
-        pixel.r = ((255 - alpha) * old_pixel.r + alpha * new_pixel.r) / 255;
-        pixel.g = ((255 - alpha) * old_pixel.g + alpha * new_pixel.g) / 255;
-        pixel.b = ((255 - alpha) * old_pixel.b + alpha * new_pixel.b) / 255;
+        uint16_t new_pixel = _true2highColor(color);
+        uint16_t old_pixel = framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH];
+        uint16_t pixel =
+            _blendChannel(old_pixel, new_pixel, alpha, RGB565_RED_MASK)
+            | _blendChannel(old_pixel, new_pixel, alpha, RGB565_GREEN_MASK)
+            | _blendChannel(old_pixel, new_pixel, alpha, RGB565_BLUE_MASK);
         framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH] = pixel;
     } else {
         framebuffer[pos.x + pos.y * CONFIG_SCREEN_WIDTH] =
