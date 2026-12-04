@@ -50,6 +50,37 @@ static uint8_t writePos;
 static uint8_t numElements;
 static uint64_t dataBuffer[BUF_SIZE];
 
+#ifdef PLATFORM_HD2
+// Creating the codec2 state takes about 0.6 s on the HD2. Done at every PTT,
+// the first speech block is that late and the transmission starts with a gap
+// and with filler frames. Create it once, when the mode starts, and share it
+// between the encoder and the decoder: they never run at the same time.
+static struct CODEC2 *sharedCodec2;
+
+static struct CODEC2 *codecAcquire(void)
+{
+    if (sharedCodec2 == NULL)
+        sharedCodec2 = codec2_create(CODEC2_MODE_3200);
+
+    return sharedCodec2;
+}
+
+static void codecRelease(struct CODEC2 *codec2)
+{
+    (void)codec2;
+}
+#else
+static struct CODEC2 *codecAcquire(void)
+{
+    return codec2_create(CODEC2_MODE_3200);
+}
+
+static void codecRelease(struct CODEC2 *codec2)
+{
+    codec2_destroy(codec2);
+}
+#endif
+
 static void *encodeFunc(void *arg);
 static void *decodeFunc(void *arg);
 static bool startThread(const pathId path, void *(*func)(void *));
@@ -60,6 +91,10 @@ void codec_init()
     pthread_mutex_lock(&init_mutex);
     initCnt += 1;
     pthread_mutex_unlock(&init_mutex);
+
+#ifdef PLATFORM_HD2
+    codecAcquire();
+#endif
 
     if (initCnt > 0)
         return;
@@ -81,6 +116,11 @@ void codec_terminate()
 
     if (running)
         stopThread();
+
+#ifdef PLATFORM_HD2
+    codec2_destroy(sharedCodec2);
+    sharedCodec2 = NULL;
+#endif
 }
 
 bool codec_startEncode(const pathId path)
@@ -191,7 +231,7 @@ static void *encodeFunc(void *arg)
 
     dsp_resetState(dcBlock);
     dsp_resetState(decimator);
-    codec2 = codec2_create(CODEC2_MODE_3200);
+    codec2 = codecAcquire();
 
     while (reqStop == false) {
         // Invalid audio path, quit
@@ -246,7 +286,7 @@ static void *encodeFunc(void *arg)
     }
 
     audioStream_terminate(iStream);
-    codec2_destroy(codec2);
+    codecRelease(codec2);
 
 exit:
     free(adcBuf);
@@ -277,7 +317,7 @@ static void *decodeFunc(void *arg)
         return NULL;
     }
 
-    codec2 = codec2_create(CODEC2_MODE_3200);
+    codec2 = codecAcquire();
 
     // Ensure that thread start is correctly synchronized with the output
     // stream to avoid having the decode function writing in a memory area
@@ -330,7 +370,7 @@ static void *decodeFunc(void *arg)
 
     // Stop stream and wait until its effective termination
     audioStream_stop(oStream);
-    codec2_destroy(codec2);
+    codecRelease(codec2);
 
     // In case thread terminates due to invalid path or stream error, detach it
     // to ensure that its memory gets freed by the OS.

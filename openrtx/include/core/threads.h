@@ -13,7 +13,13 @@
  * Threads' stack sizes
  */
 #define UI_THREAD_STKSIZE     2048
+#ifdef PLATFORM_HD2
+// The M17 mode creates the codec2 state on the rtx thread, and interrupts
+// nest on its stack: 1 kB overflowed on the HD2
+#define RTX_THREAD_STKSIZE    2048
+#else
 #define RTX_THREAD_STKSIZE    1024
+#endif
 #define CODEC2_THREAD_STKSIZE 16384
 #define AUDIO_THREAD_STKSIZE  512
 
