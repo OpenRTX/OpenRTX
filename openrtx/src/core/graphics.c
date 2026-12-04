@@ -50,6 +50,14 @@
 #define SIN(x) sinf((x) * DEG_RAD)
 #define COS(x) cosf((x) * DEG_RAD)
 
+/*
+ * Linker section holding the framebuffer. A target may place it in another
+ * memory, even one not cleared at startup: gfx_init() clears it.
+ */
+#ifndef CONFIG_FB_SECTION
+#define CONFIG_FB_SECTION ".bss.fb"
+#endif
+
 /**
  * Fonts, ordered by the fontSize_t enum.
  */
@@ -168,13 +176,14 @@ static bw_t _color2bw(color_t true_color)
 #if defined(PLATFORM_LINUX)
 static PIXEL_T framebuffer[FB_SIZE];
 #else
-static PIXEL_T __attribute__((section(".bss.fb"))) framebuffer[FB_SIZE];
+static PIXEL_T __attribute__((section(CONFIG_FB_SECTION))) framebuffer[FB_SIZE];
 #endif
 static char text[32];
 
 void gfx_init()
 {
     display_init();
+    gfx_clearScreen();
 
     // Clear text buffer
     memset(text, 0x00, 32);
