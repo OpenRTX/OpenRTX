@@ -114,6 +114,14 @@ extern void _ui_fsmMessagesList(ui_state_t *ui_state, kbd_msg_t msg);
 extern void _ui_fsmMessagesDetail(ui_state_t *ui_state, kbd_msg_t msg);
 extern void _ui_fsmMessagesCompose(ui_state_t *ui_state, kbd_msg_t msg);
 extern void _ui_endCompose(ui_state_t *ui_state);
+extern void _ui_fsmInternetList(ui_state_t *ui_state, kbd_msg_t msg);
+extern void _ui_fsmInternetInput(ui_state_t *ui_state, kbd_msg_t msg);
+extern void _ui_fsmInternetWait(ui_state_t *ui_state, kbd_msg_t msg,
+                                bool *sync_rtx);
+extern bool _ui_internetTick(ui_state_t *ui_state, bool *sync_rtx);
+extern void _ui_drawInternetList(ui_state_t *ui_state);
+extern void _ui_drawInternetInput(ui_state_t *ui_state);
+extern void _ui_drawInternetWait(ui_state_t *ui_state);
 #endif
 // TODO: get these from ui strings / currentLanguage
 const char *menu_items[] =
@@ -126,6 +134,7 @@ const char *menu_items[] =
 #endif
 #ifdef CONFIG_MESSAGES
     "Messages",
+    "Internet",
 #endif
     "Settings",
     "Info",
@@ -1405,6 +1414,12 @@ static enum vpGPSInfoFlags GetGPSDirectionOrSpeedChanged()
 
 void ui_updateFSM(bool *sync_rtx)
 {
+#ifdef CONFIG_MESSAGES
+    // A gateway hunt runs on its own, also while no key is pressed
+    if (_ui_internetTick(&ui_state, sync_rtx) && !standby)
+        redraw_needed = true;
+#endif
+
     // Check for events
     if(evQueue_wrPos == evQueue_rdPos) return;
 
@@ -1866,6 +1881,9 @@ void ui_updateFSM(bool *sync_rtx)
 #ifdef CONFIG_MESSAGES
                         case M_MESSAGES:
                             state.ui_screen = MESSAGES_LIST;
+                            break;
+                        case M_INTERNET:
+                            state.ui_screen = INTERNET_LIST;
                             break;
 #endif
                         case M_SETTINGS:
@@ -2626,6 +2644,15 @@ void ui_updateFSM(bool *sync_rtx)
             case MESSAGES_COMPOSE:
                 _ui_fsmMessagesCompose(&ui_state, msg);
                 break;
+            case INTERNET_LIST:
+                _ui_fsmInternetList(&ui_state, msg);
+                break;
+            case INTERNET_INPUT:
+                _ui_fsmInternetInput(&ui_state, msg);
+                break;
+            case INTERNET_WAIT:
+                _ui_fsmInternetWait(&ui_state, msg, sync_rtx);
+                break;
 #endif
         }
 
@@ -2811,6 +2838,15 @@ bool ui_updateGUI()
         // Messages compose screen
         case MESSAGES_COMPOSE:
             _ui_drawMessagesCompose(&ui_state);
+            break;
+        case INTERNET_LIST:
+            _ui_drawInternetList(&ui_state);
+            break;
+        case INTERNET_INPUT:
+            _ui_drawInternetInput(&ui_state);
+            break;
+        case INTERNET_WAIT:
+            _ui_drawInternetWait(&ui_state);
             break;
 #endif
     }

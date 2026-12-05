@@ -19,7 +19,7 @@ Ziel: die Funktionen der mallu Firmware (Quansheng UV-K5) auf den DM-1701 bringe
    - nächsten Kanal eines Typs finden (für die Gateway-Suche)
    - Internet-Dienste (gleiche Kürzel wie `k5gate.py`: `WX`, `NEWS`, `WIKI` …) und Anfrage-Text
    - Gateway-Suche: erster GW-Kanal, ohne Antwort nach 90 s der nächste, bis keiner übrig ist
-2. **Internet-Menü** in der Oberfläche (`ui/default`): Dienst wählen, Text eingeben, Anfrage als M17-SMS an das
+2. **Internet-Menü** in der Oberfläche (`ui/default/ui_internet.c`) – *fertig, nicht auf dem Gerät getestet*: Dienst wählen, Text eingeben, Anfrage als M17-SMS an das
    Gateway, Warten mit Anzeige („AN DB0ABC“, Sekunden), Antwort im Posteingang öffnen; vorübergehend auf den
    GW-Kanal und danach zurück.
 3. **Gateway-Gegenstelle:** Programm am PC/Raspberry Pi, das M17-SMS annimmt und mit den Diensten von `k5gate.py`
@@ -27,10 +27,18 @@ Ziel: die Funktionen der mallu Firmware (Quansheng UV-K5) auf den DM-1701 bringe
    ein Funkgerät mit Soundkarte und einem M17-Software-Modem.
 4. **Packet auf dem PKT-Kanal**, APRS-Anzeige, Digipeater – später, je nach dem, was M17 dafür bietet.
 
+## Bedienung (DM-1701)
+
+Menü → **Internet** → Dienst wählen → Text eingeben (Zifferntasten wie bei Nachrichten, Pfeile löschen) → ENTER.
+Das Funkgerät geht auf den ersten M17-Kanal mit dem Namen `GW <Rufzeichen>`, schickt die Anfrage als M17-SMS an
+dieses Rufzeichen und wartet bis zu 90 s. Ohne Antwort kommt der nächste GW-Kanal dran. Gibt es keinen GW-Kanal,
+geht die Anfrage an das M17-Ziel (Destination) des aktuellen Kanals. Die Antwort öffnet sich als Nachricht, das
+Funkgerät ist dann wieder auf dem eigenen Kanal. ESC bricht ab.
+
 ## Bauen
 
 OpenRTX baut für ARM mit der Miosix-Toolchain (`arm-miosix-eabi-gcc`), offiziell unter Linux (oder im
-Devcontainer). Unter Windows ohne WSL/Docker geht das nicht direkt. Der Baustein `mallu.c` lässt sich mit jedem
+Devcontainer). Gebaut wird mit GitHub Actions im Fork `moritxius-matsuda/OpenRTX` (Branch `mallu`): jeder Push baut alle Geräte, die DM-1701-Firmware liegt im Artefakt `openrtx-dm1701`. Der Baustein `mallu.c` lässt sich mit jedem
 C-Compiler testen (`tests/unit/mallu.cpp`, unter Windows auch mit Visual Studio).
 
 ## Stand
