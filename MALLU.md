@@ -1,3 +1,8 @@
+<!--
+SPDX-FileCopyrightText: Copyright 2026 OpenRTX Contributors
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # mallu auf OpenRTX (Baofeng DM-1701)
 
 Ziel: die Funktionen der mallu Firmware (Quansheng UV-K5) auf den DM-1701 bringen, aufgebaut auf OpenRTX
