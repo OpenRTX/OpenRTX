@@ -76,18 +76,18 @@ TEST_CASE("Next channel of a kind", "[mallu]")
               { 9, "APRS" } };
 
     strcpy(call, "DEF");
-    REQUIRE(mallu_findKind(MALLU_GW, -1, readName, NULL, call,
-                           sizeof(call)) == 1);
+    REQUIRE(mallu_findKind(MALLU_GW, -1, readName, NULL, call, sizeof(call))
+            == 1);
     REQUIRE(std::string(call) == "DB0ABC");
-    REQUIRE(mallu_findKind(MALLU_GW, 1, readName, NULL, call,
-                           sizeof(call)) == 6);
+    REQUIRE(mallu_findKind(MALLU_GW, 1, readName, NULL, call, sizeof(call))
+            == 6);
     REQUIRE(std::string(call) == "DB0XYZ");
     strcpy(call, "DEF");
-    REQUIRE(mallu_findKind(MALLU_GW, 6, readName, NULL, call,
-                           sizeof(call)) == 7);
+    REQUIRE(mallu_findKind(MALLU_GW, 6, readName, NULL, call, sizeof(call))
+            == 7);
     REQUIRE(std::string(call) == "DEF");
-    REQUIRE(mallu_findKind(MALLU_GW, 7, readName, NULL, call,
-                           sizeof(call)) == -1);
+    REQUIRE(mallu_findKind(MALLU_GW, 7, readName, NULL, call, sizeof(call))
+            == -1);
     REQUIRE(mallu_findKind(MALLU_PKT, -1, readName, NULL, NULL, 0) == 4);
     REQUIRE(mallu_findKind(MALLU_APRS, -1, readName, NULL, NULL, 0) == 9);
     REQUIRE(mallu_findKind(MALLU_RPT, -1, readName, NULL, NULL, 0) == -1);
@@ -135,8 +135,7 @@ TEST_CASE("Gateway hunt over the GW channels", "[mallu]")
 
     /* Another station does not end the wait; no answer in time does. */
     REQUIRE_FALSE(mallu_huntAnswer(&h, "DL1ABC"));
-    mallu_huntTick(&h, 1000 + MALLU_ANSWER_TIMEOUT_MS - 1, readName, NULL,
-                   "");
+    mallu_huntTick(&h, 1000 + MALLU_ANSWER_TIMEOUT_MS - 1, readName, NULL, "");
     REQUIRE(h.state == MALLU_HUNT_WAIT);
     mallu_huntTick(&h, 1000 + MALLU_ANSWER_TIMEOUT_MS, readName, NULL, "");
     REQUIRE(h.state == MALLU_HUNT_SEND);

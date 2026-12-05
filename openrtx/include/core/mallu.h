@@ -57,8 +57,7 @@ enum malluKind {
  * @param callSize: size of the call buffer.
  * @return the kind, MALLU_NONE when the name does not start with one.
  */
-enum malluKind mallu_channelKind(const char *name, char *call,
-                                 size_t callSize);
+enum malluKind mallu_channelKind(const char *name, char *call, size_t callSize);
 
 /**
  * Reads the name of the channel at a position of the codeplug.
@@ -125,10 +124,10 @@ enum malluHuntState {
 
 /** A gateway hunt, owned by the caller. */
 struct malluHunt {
-    int channel;               /**< GW channel in use, -1 = stay where we are. */
-    uint32_t since;            /**< Time the request went out, in ms.          */
-    uint8_t state;             /**< enum malluHuntState.                       */
-    uint8_t tries;             /**< Gateways asked so far.                     */
+    int channel;    /**< GW channel in use, -1 = stay where we are. */
+    uint32_t since; /**< Time the request went out, in ms.          */
+    uint8_t state;  /**< enum malluHuntState.                       */
+    uint8_t tries;  /**< Gateways asked so far.                     */
     char call[MALLU_CALL_LEN]; /**< Gateway asked now.                         */
 };
 

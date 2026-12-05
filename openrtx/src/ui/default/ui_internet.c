@@ -274,7 +274,7 @@ bool _ui_internetTick(ui_state_t *ui_state, bool *sync_rtx)
     newSecond = (now / 1000) != lastSecond;
     lastSecond = now / 1000;
     return (h->state != before)
-           || (newSecond && (state.ui_screen == INTERNET_WAIT));
+        || (newSecond && (state.ui_screen == INTERNET_WAIT));
 }
 
 void _ui_fsmInternetList(ui_state_t *ui_state, kbd_msg_t msg)
@@ -312,8 +312,8 @@ void _ui_fsmInternetInput(ui_state_t *ui_state, kbd_msg_t msg)
         || (msg.keys & KNOB_RIGHT)) {
         _ui_textInputDel(ui_state->net_text);
     } else if (input_isCharPressed(msg)) {
-        _ui_textInputKeypad(ui_state->net_text,
-                            sizeof(ui_state->net_text) - 1, msg, false);
+        _ui_textInputKeypad(ui_state->net_text, sizeof(ui_state->net_text) - 1,
+                            msg, false);
     } else if (msg.keys & KEY_ENTER) {
         _ui_textInputConfirm(ui_state->net_text);
         startRequest(ui_state);
@@ -402,8 +402,8 @@ void _ui_drawInternetWait(ui_state_t *ui_state)
                   color_white, "Gateway %u", h->tries);
 
     gfx_print(layout.bottom_pos, layout.bottom_font, TEXT_ALIGN_CENTER,
-              color_white, (h->state == MALLU_HUNT_FAILED) ? "ESC = back" :
-                                                             "ESC = cancel");
+              color_white,
+              (h->state == MALLU_HUNT_FAILED) ? "ESC = back" : "ESC = cancel");
 }
 
 #endif /* CONFIG_MESSAGES */

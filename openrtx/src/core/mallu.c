@@ -32,8 +32,7 @@ static void copyString(char *dst, size_t size, const char *src)
     dst[i] = '\0';
 }
 
-enum malluKind mallu_channelKind(const char *name, char *call,
-                                 size_t callSize)
+enum malluKind mallu_channelKind(const char *name, char *call, size_t callSize)
 {
     if (name == NULL)
         return MALLU_NONE;
@@ -96,34 +95,34 @@ int mallu_findKind(enum malluKind kind, int after, malluNameReader read,
 }
 
 const struct malluService mallu_services[] = {
-    { "Weather",       "WX",     "PLACE"        },
-    { "News",          "NEWS",   ""             },
-    { "Wikipedia",     "WIKI",   "SEARCH"       },
-    { "Time",          "TIME",   ""             },
-    { "Sun + Moon",    "SUN",    "PLACE"        },
-    { "Train Times",   "BAHN",   "STATION"      },
-    { "Holidays",      "FEIERTAG", ""           },
-    { "Ping",          "PING",   "HOST OR IP"   },
-    { "Traceroute",    "TRACE",  "HOST OR IP"   },
-    { "DNS Lookup",    "DNS",    "HOST"         },
-    { "Whois",         "WHOIS",  "DOMAIN"       },
-    { "Website Check", "WEB",    "ADDRESS"      },
-    { "Port Check",    "PORT",   "HOST PORT"    },
-    { "Gateway IP",    "IP",     ""             },
-    { "Band Cond.",    "SOLAR",  ""             },
-    { "DX Cluster",    "DXC",    ""             },
-    { "Callsign",      "CALL",   "CALLSIGN"     },
-    { "QTH Locator",   "LOC",    "PLACE"        },
-    { "Calculator",    "CALC",   "TERM"         },
-    { "Currency",      "FX",     "100 USD EUR"  },
-    { "Crypto",        "CRYPTO", "COIN"         },
-    { "Telegram",      "TG",     "MESSAGE"      },
-    { "E-Mail",        "MAIL",   "TO"           },
-    { "Help",          "HELP",   ""             },
+    { "Weather", "WX", "PLACE" },
+    { "News", "NEWS", "" },
+    { "Wikipedia", "WIKI", "SEARCH" },
+    { "Time", "TIME", "" },
+    { "Sun + Moon", "SUN", "PLACE" },
+    { "Train Times", "BAHN", "STATION" },
+    { "Holidays", "FEIERTAG", "" },
+    { "Ping", "PING", "HOST OR IP" },
+    { "Traceroute", "TRACE", "HOST OR IP" },
+    { "DNS Lookup", "DNS", "HOST" },
+    { "Whois", "WHOIS", "DOMAIN" },
+    { "Website Check", "WEB", "ADDRESS" },
+    { "Port Check", "PORT", "HOST PORT" },
+    { "Gateway IP", "IP", "" },
+    { "Band Cond.", "SOLAR", "" },
+    { "DX Cluster", "DXC", "" },
+    { "Callsign", "CALL", "CALLSIGN" },
+    { "QTH Locator", "LOC", "PLACE" },
+    { "Calculator", "CALC", "TERM" },
+    { "Currency", "FX", "100 USD EUR" },
+    { "Crypto", "CRYPTO", "COIN" },
+    { "Telegram", "TG", "MESSAGE" },
+    { "E-Mail", "MAIL", "TO" },
+    { "Help", "HELP", "" },
 };
 
-const size_t mallu_serviceCount =
-    sizeof(mallu_services) / sizeof(mallu_services[0]);
+const size_t mallu_serviceCount = sizeof(mallu_services)
+                                / sizeof(mallu_services[0]);
 
 size_t mallu_buildRequest(char *out, size_t size, size_t service,
                           const char *text)
@@ -170,8 +169,8 @@ static void huntNext(struct malluHunt *h, malluNameReader read, void *ctx,
     /* A GW channel without a call and no default gateway is skipped. */
     do {
         copyString(h->call, sizeof(h->call), fallback);
-        h->channel = mallu_findKind(MALLU_GW, h->channel, read, ctx,
-                                    h->call, sizeof(h->call));
+        h->channel = mallu_findKind(MALLU_GW, h->channel, read, ctx, h->call,
+                                    sizeof(h->call));
     } while (h->channel >= 0 && h->call[0] == '\0');
 
     h->state = (h->channel < 0) ? MALLU_HUNT_FAILED : MALLU_HUNT_SEND;
