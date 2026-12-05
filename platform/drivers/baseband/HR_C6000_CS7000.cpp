@@ -176,7 +176,6 @@ void HR_Cx000< M >::fmMode()
     writeReg(M::CONFIG, 0x81, 0x00);  // InterClass1Mask, all interrupts masked
     writeReg(M::CONFIG, 0x60, 0x00);  // TransControl, all off
     writeReg(M::CONFIG, 0x34, 0xBC);  // Band pass filter on, pre-emphasis on, wide bandwidth, 25kHz bandiwdth, RX bandwidth 25kHz
-    writeReg(M::CONFIG, 0x3F, 0x04);  // FM limiting modulation coefficient
     writeReg(M::CONFIG, 0xE4, 0x25);  // Undocumented register
     writeReg(M::CONFIG, 0x37, 0xC1);  // DAC gain changed, +1.5dB
     writeReg(M::AUX,    0x24, 0x00);  // Undocumented register
@@ -200,6 +199,7 @@ void HR_Cx000< M >::startAnalogTx(const TxAudioSource source, const FmConfig cfg
     if(source == TxAudioSource::MIC)     audioCfg |= 0x02;
     if(source == TxAudioSource::LINE_IN) audioCfg |= 0x40;
 
+    setModLimit(cfg);
     writeReg(M::CONFIG, 0xE0, audioCfg);
     writeReg(M::CONFIG, 0x34, static_cast< uint8_t >(cfg));
     writeReg(M::CONFIG, 0x60, 0x80);    // Start analog transmission
