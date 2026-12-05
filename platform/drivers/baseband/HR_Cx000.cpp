@@ -101,6 +101,16 @@ void HR_Cx000< C6000_SpiOpModes >::setInputGain(int8_t value)
     writeReg(C6000_SpiOpModes::CONFIG, 0xE4, regValue);
 }
 
+template <>
+void HR_Cx000< C6000_SpiOpModes >::setModLimit(const FmConfig cfg)
+{
+    uint8_t bw   = static_cast< uint8_t >(FmConfig::BW_25kHz);
+    bool    wide = (static_cast< uint8_t >(cfg) & bw) != 0;
+
+    writeReg(C6000_SpiOpModes::CONFIG, 0x3F,
+             wide ? FM_LIMIT_25 : FM_LIMIT_12P5);
+}
+
 ScopedChipSelect::ScopedChipSelect(const struct spiDevice *spi,
                                    const struct gpioPin& cs) : spi(spi), cs(cs)
 {

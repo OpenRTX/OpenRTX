@@ -172,11 +172,14 @@ void HR_Cx000< M >::fmMode()
     writeReg(M::CONFIG, 0x00, 0x3F);  // Reset DMR and physical layer
     writeReg(M::CONFIG, 0x10, 0x80);  // Modulator mode FM
     writeReg(M::CONFIG, 0x35, 0x20);  // FM deviation coefficient
-    writeReg(M::CONFIG, 0x3E, 0x06);  // FM receiving end modulation frequency offset coefficient
+    // FM_dev_coef_r sets the RX audio gain, as 1/value, ahead of a fixed limit
+    // in the chip; 0x0A leaves headroom for full deviation. HR_C6000 datasheet,
+    // page 73:
+    // https://github.com/OpenRTX/OpenRTX-external-docs/blob/main/Datasheets%20and%20refmans/HR_Cx000/HR_C6000_translated.pdf
+    writeReg(M::CONFIG, 0x3E, 0x0A);  // FM RX deviation coefficient
     writeReg(M::CONFIG, 0x81, 0x00);  // InterClass1Mask, all interrupts masked
     writeReg(M::CONFIG, 0x60, 0x00);  // TransControl, all off
     writeReg(M::CONFIG, 0x34, 0xBC);  // Band pass filter on, pre-emphasis on, wide bandwidth, 25kHz bandiwdth, RX bandwidth 25kHz
-    writeReg(M::CONFIG, 0x3F, 0x04);  // FM limiting modulation coefficient
     writeReg(M::CONFIG, 0xE4, 0x25);  // Undocumented register
     writeReg(M::CONFIG, 0x37, 0xC1);  // DAC gain changed, +1.5dB
     writeReg(M::AUX,    0x24, 0x00);  // Undocumented register
@@ -200,6 +203,7 @@ void HR_Cx000< M >::startAnalogTx(const TxAudioSource source, const FmConfig cfg
     if(source == TxAudioSource::MIC)     audioCfg |= 0x02;
     if(source == TxAudioSource::LINE_IN) audioCfg |= 0x40;
 
+    setModLimit(cfg);
     writeReg(M::CONFIG, 0xE0, audioCfg);
     writeReg(M::CONFIG, 0x34, static_cast< uint8_t >(cfg));
     writeReg(M::CONFIG, 0x60, 0x80);    // Start analog transmission
@@ -210,5 +214,5 @@ void HR_Cx000< M >::stopAnalogTx()
 {
     writeReg(M::CONFIG, 0x60, 0x00);    // Stop analog transmission
     writeReg(M::CONFIG, 0xE0, 0xC9);    // Codec enabled, LineIn1, LineOut2, I2S slave mode
-    writeReg(M::CONFIG, 0x34, 0x98);    // FM bpf enabled, 25kHz bandwidth
+    writeReg(M::CONFIG, 0x34, 0xBC);    // Back to the RX setting of fmMode(), de-emphasis on
 }

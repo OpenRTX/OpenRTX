@@ -38,7 +38,7 @@ TEST_CASE("Codec queue empties as the decoded frames play", "[codec]")
     pathId path = audioPath_request(SOURCE_MCU, SINK_SPK, PRIO_RX);
     REQUIRE(path > 0);
     REQUIRE(codec_queueEmpty(path));
-    REQUIRE(codec_startDecode(path));
+    REQUIRE(codec_startDecode(path, 1));
 
     // Push past the queue size, so the decoder is paced by playback
     const uint8_t frame[8] = { 0 };
