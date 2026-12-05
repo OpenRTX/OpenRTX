@@ -264,6 +264,26 @@ private:
         spi_send(uSpi, seq, len);
     }
 
+    /**
+     * Set the FM TX soft limiter, which caps the peak deviation, for the
+     * bandwidth selected in a TX configuration.
+     *
+     * @param cfg: TX configuration parameters, of which only the bandwidth
+     * is used.
+     */
+    void setModLimit(const FmConfig cfg);
+
+    /*
+     * FM TX limiter values, register 0x3F (HR_C6000 datasheet, pages 54 and
+     * 73). The datasheet gives no units; measured on a CS7000-PLUS, the peak
+     * deviation is capped at 2.24kHz with 0x04 and 4.26kHz with 0x08, and 0x08
+     * keeps a 25kHz channel within 16kHz occupied bandwidth even when
+     * overdriven. Datasheet:
+     * https://github.com/OpenRTX/OpenRTX-external-docs/blob/main/Datasheets%20and%20refmans/HR_Cx000/HR_C6000_translated.pdf
+     */
+    static constexpr uint8_t FM_LIMIT_12P5 = 0x04;
+    static constexpr uint8_t FM_LIMIT_25   = 0x08;
+
 protected:
 
     enum SpiFlags
