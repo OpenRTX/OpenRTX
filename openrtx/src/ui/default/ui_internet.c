@@ -29,6 +29,9 @@
 #include "interfaces/cps_io.h"
 #include "interfaces/delays.h"
 
+/* Needs the inbox for the M17 text messages. */
+#ifdef CONFIG_MESSAGES
+
 extern void _ui_drawMenuList(uint8_t selected,
                              int (*getCurrentEntry)(char *buf, uint8_t max_len,
                                                     uint8_t index));
@@ -281,7 +284,7 @@ void _ui_fsmInternetList(ui_state_t *ui_state, kbd_msg_t msg)
     if ((msg.keys & KEY_UP) || (msg.keys & KNOB_LEFT)) {
         sel = (sel > 0) ? sel - 1 : (uint8_t)(mallu_serviceCount - 1);
     } else if ((msg.keys & KEY_DOWN) || (msg.keys & KNOB_RIGHT)) {
-        sel = (sel + 1 < mallu_serviceCount) ? sel + 1 : 0;
+        sel = ((size_t)sel + 1 < mallu_serviceCount) ? sel + 1 : 0;
     } else if (msg.keys & KEY_ENTER) {
         memset(ui_state->net_text, 0, sizeof(ui_state->net_text));
         if (mallu_services[sel].label[0] == '\0') {
@@ -402,3 +405,5 @@ void _ui_drawInternetWait(ui_state_t *ui_state)
               color_white, (h->state == MALLU_HUNT_FAILED) ? "ESC = back" :
                                                              "ESC = cancel");
 }
+
+#endif /* CONFIG_MESSAGES */
