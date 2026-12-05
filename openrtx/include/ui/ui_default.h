@@ -16,6 +16,7 @@
 #include "hwconfig.h"
 #include "core/ui.h"
 #include "core/messages.h"
+#include "core/mallu.h"
 
 // Maximum menu entry length
 #define MAX_ENTRY_LEN 21
@@ -57,6 +58,9 @@ enum uiScreen
     MESSAGES_LIST,
     MESSAGES_DETAIL,
     MESSAGES_COMPOSE,
+    INTERNET_LIST,
+    INTERNET_INPUT,
+    INTERNET_WAIT,
 };
 
 enum SetRxTx
@@ -77,6 +81,7 @@ enum menuItems
 #endif
 #ifdef CONFIG_MESSAGES
     M_MESSAGES,
+    M_INTERNET,
 #endif
     M_SETTINGS,
     M_INFO,
@@ -267,6 +272,20 @@ typedef struct ui_state_t
     bool compose_editing;
     bool compose_body_editing;
     bool compose_is_reply;
+#ifdef CONFIG_MESSAGES
+    // mallu Internet requests over a gateway station (ui_internet.c)
+    channel_t net_saved;         ///< Channel the user was on before the hunt.
+    struct malluHunt net_hunt;   ///< Gateway hunt over the "GW" channels.
+    char net_text[48];           ///< Text typed for the request.
+    long long net_since;         ///< When the channel was tuned or sent.
+    uint32_t net_seq;            ///< Newest message sequence before sending.
+    uint16_t net_saved_index;    ///< Channel index to restore.
+    int16_t net_tuned;           ///< GW channel tuned now, -1 = none.
+    uint8_t net_service;         ///< Selected service, mallu_services index.
+    uint8_t net_saved_bank : 1,  ///< bank_enabled to restore.
+            net_sending : 1,     ///< Request handed over, result pending.
+            _net_reserved : 6;
+#endif
 }
 ui_state_t;
 
