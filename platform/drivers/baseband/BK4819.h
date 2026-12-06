@@ -112,7 +112,8 @@ struct BK4819Priv {
  * low, OUTPUT_ACTIVE_LOW drives high. Active-low outputs invert set, clear
  * and read. Read samples the pin via REG_0A. INPUT preserves the output latch.
  * Other modes return -ENOTSUP; invalid pins passed to setMode return -EINVAL.
- * Set, clear and read require a valid pin number. Operations are not atomic.
+ * Set, clear and read require a valid pin number. Each register update holds
+ * the bus lock, but the active-low bookkeeping of setMode is not protected.
  *
  * @param name: GPIO device name.
  * @param bk4819Dev: BK4819 device instance, not a pointer.
