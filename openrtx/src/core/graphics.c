@@ -244,11 +244,10 @@ inline void gfx_setPixel(point_t pos, color_t color)
     if (color.alpha < 255) {
         uint8_t alpha = color.alpha;
         uint16_t old_pixel = _fbOrder(*fbPixel);
-        uint16_t new_pixel = pixel;
 
-        pixel = _blendChannel(old_pixel, new_pixel, alpha, RGB565_RED_MASK)
-              | _blendChannel(old_pixel, new_pixel, alpha, RGB565_GREEN_MASK)
-              | _blendChannel(old_pixel, new_pixel, alpha, RGB565_BLUE_MASK);
+        pixel = _blendChannel(old_pixel, pixel, alpha, RGB565_RED_MASK)
+              | _blendChannel(old_pixel, pixel, alpha, RGB565_GREEN_MASK)
+              | _blendChannel(old_pixel, pixel, alpha, RGB565_BLUE_MASK);
     }
 
     *fbPixel = _fbOrder(pixel);
