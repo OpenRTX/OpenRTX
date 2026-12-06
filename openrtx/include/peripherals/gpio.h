@@ -41,16 +41,16 @@ extern "C" {
  */
 enum Mode
 {
-    INPUT           = 0, ///< Input, floating
-    INPUT_PULL_UP   = 1, ///< Input, with pull-up
-    INPUT_PULL_DOWN = 2, ///< Input, with pull-down
-    ANALOG          = 3, ///< Analog
-    OUTPUT          = 4, ///< Output, push pull
-    OPEN_DRAIN      = 5, ///< Output, open drain
-    OPEN_DRAIN_PU   = 6, ///< Output, open drain with pull-up
-    ALTERNATE       = 7, ///< Alternate function
-    ALTERNATE_OD    = 8, ///< Alternate function, open drain
-    ALTERNATE_OD_PU = 9, ///< Alternate function, open drain with pull-up
+    INPUT             = 0,  ///< Input, floating
+    INPUT_PULL_UP     = 1,  ///< Input, with pull-up
+    INPUT_PULL_DOWN   = 2,  ///< Input, with pull-down
+    ANALOG            = 3,  ///< Analog
+    OUTPUT            = 4,  ///< Output, push pull
+    OPEN_DRAIN        = 5,  ///< Output, open drain
+    OPEN_DRAIN_PU     = 6,  ///< Output, open drain with pull-up
+    ALTERNATE         = 7,  ///< Alternate function
+    ALTERNATE_OD      = 8,  ///< Alternate function, open drain
+    ALTERNATE_OD_PU   = 9,  ///< Alternate function, open drain with pull-up
     OUTPUT_ACTIVE_LOW = 10, ///< Output, push pull, set/clear are active-low
 };
 
