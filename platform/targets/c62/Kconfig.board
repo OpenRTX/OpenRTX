@@ -26,13 +26,3 @@ config LSF_DSP_LOAD_ON_BOOT
 endif # LSF_DSP
 
 endmenu
-
-DT_COMPAT_LSF_SERVICE_CONTROLLER := lsf,service-controller
-
-config LSF_SERVICE_CONTROLLER
-	bool "LSF Service Controller"
-	select REQUIRES_FULL_LIBC
-
-if LSF_SERVICE_CONTROLLER
-orsource "services/Kconfig"
-endif # LSF_SERVICE_CONTROLLER
