@@ -7,6 +7,9 @@
 #include <interfaces/nvmem.h>
 #include <interfaces/delays.h>
 #include "core/nvmem_device.h"
+#include "core/nvmem_access.h"
+#include "core/settings.h"
+#include "core/vfo.h"
 #include <peripherals/gpio.h>
 #include <hwconfig.h>
 #include "drivers/SPI/spi_bitbang.h"
@@ -15,6 +18,7 @@
 #include "core/utils.h"
 #include "core/crc.h"
 #include "drivers/NVM/W25Qx.h"
+#include "drivers/NVM/eeep.h"
 
 static const struct W25QxCfg cfg = {
     .spi = (struct spiDevice *)&flash_spi,
@@ -22,28 +26,21 @@ static const struct W25QxCfg cfg = {
 };
 
 W25Qx_DEVICE_DEFINE(eflash, cfg);
+EEEP_DEVICE_DEFINE(eeepDev1)
+EEEP_DEVICE_DEFINE(eeepDev2)
 
-const struct nvmPartition memPartitions[] = {
-    {
-        .offset = 0x0000, // First partition Calibration Data
-        .size = 0x2000    // 8KiB
-    },
-    {
-        .offset = 0x2000, // Second partition Settings
-        .size = 0x2000    // 8KiB
-    },
-    {
-        .offset = 0x4000, // Third partition Channels
-        .size = 0x18000   // 96KiB
-    },
-    {
-        .offset = 0x1C000, // Fourth partition Zones
-        .size = 0x40000    // 156KiB
-    },
-    {
-        .offset = 0x5C000, // Last Partition TODO
-        .size = 0xfa4000   // Remaining space
-    },
+static const struct nvmPartition eFlashPartitions[] = {
+    NVM_PART_DEFINE(0x000000, 0x002000), // 1: Calibration data, 8 KiB
+    NVM_PART_DEFINE(0x004000, 0x018000), // 2: Channels, 96 KiB
+    NVM_PART_DEFINE(0x01C000, 0x040000), // 3: Zones, 256 KiB
+    NVM_PART_DEFINE(0x05C000, 0xF9F000), // 4: Remaining space, TODO
+    NVM_PART_DEFINE(0xFFB000, 12288),    // 5: EEEP device 1
+    NVM_PART_DEFINE(0xFFE000, 8192),     // 6: EEEP device 2
+};
+
+static const struct nvmPartition eeepDev1Partitions[] = {
+    NVM_PART_DEFINE(0x0000, 4096), // 1: VFO
+    NVM_PART_DEFINE(0x1000, 4096), // 2: Settings part A
 };
 
 static const struct nvmDescriptor extMem[] = {
@@ -52,8 +49,24 @@ static const struct nvmDescriptor extMem[] = {
         .dev = &eflash,
         .baseAddr = 0x00000000,
         .size = 0x1000000, // 16 MB, 128 Mbit
-        .nbPart = sizeof(memPartitions) / sizeof(struct nvmPartition),
-        .partitions = memPartitions,
+        .nbPart = ARRAY_SIZE(eFlashPartitions),
+        .partitions = eFlashPartitions,
+    },
+    {
+        .name = "Emulated EEPROM 1",
+        .dev = &eeepDev1,
+        .baseAddr = 0x0000,
+        .size = 0xFFFF,
+        .nbPart = ARRAY_SIZE(eeepDev1Partitions),
+        .partitions = eeepDev1Partitions,
+    },
+    {
+        .name = "Emulated EEPROM 2",
+        .dev = &eeepDev2,
+        .baseAddr = 0x0000,
+        .size = 0xFFFF,
+        .nbPart = 0,
+        .partitions = NULL,
     },
 };
 
@@ -66,6 +79,15 @@ void nvm_init()
 {
     spiBitbang_init(&flash_spi);
     W25Qx_init(&eflash);
+    eeep_init(&eeepDev1, 0, 5); // Device 0, partition 5
+    eeep_init(&eeepDev2, 0, 6); // Device 0, partition 6
+
+    /*
+     * Settings: device 1, partition 2 and device 2
+     * VFO: device 1, partition 1
+     */
+    settings_init(1, 2, 2, NVM_PART_WHOLE_DEVICE);
+    vfo_init(1, 1);
 }
 
 void nvm_terminate()

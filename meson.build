@@ -629,6 +629,7 @@ dm1701_def += openrtx_def + stm32f405_def
 
 rt4d_src = ['platform/drivers/NVM/nvmem_rt4d.c',
             'platform/drivers/NVM/W25Qx.c',
+            'platform/drivers/NVM/eeep.c',
             'platform/targets/RT-4D/platform.c',
             'platform/drivers/backlight/backlight_RT4D.c',
             'platform/drivers/stubs/audio_stub.c',
