@@ -23,13 +23,6 @@ enum Csk6CodecMode {
 };
 
 /**
- * C62 audio through the CSK6 codec and DSP: one 48 kHz stereo stream each way,
- * microphone/speaker on the left and the BK4819 on the right. The device
- * configuration is an enum Csk6CodecMode.
- */
-extern const struct audioDriver csk6_codec_audio_driver;
-
-/**
  * Gain of a codec channel, in dB.
  */
 struct csk6codecGain {
@@ -46,6 +39,13 @@ struct csk6codecCfg {
     struct csk6codecGain dacLeft;  ///< Left DAC channel.
     struct csk6codecGain dacRight; ///< Right DAC channel.
 };
+
+/**
+ * C62 audio through the CSK6 codec and DSP: one 48 kHz stereo stream each way,
+ * microphone/speaker on the left and the BK4819 on the right. The device
+ * configuration is an enum Csk6CodecMode.
+ */
+extern const struct audioDriver csk6_codec_audio_driver;
 
 /**
  * Configure the codec and open the DSP streams on the calling thread, then
