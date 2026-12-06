@@ -6,6 +6,7 @@
 
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/util.h>
 #include <errno.h>
 #include <stdbool.h>
 #include <string.h>
@@ -65,6 +66,7 @@ const struct nvmTable nvmTab = {
 #define VFO_ADDR (SETTINGS_ADDR + SECTOR_SIZE)
 #define NVM_MAGIC 0x4F525458U /* "ORTX" */
 #define NVM_RECORD_MAX 256U
+#define NVM_WRITE_ALIGN DT_PROP(DT_ALIAS(flash), write_block_size)
 
 /**
  * Header of a record. The check value is the CRC16 of the payload XORed with
@@ -206,7 +208,8 @@ static int readRecord(struct nvmSlots *slots, void *data, size_t len)
 
 /**
  * Write a record to the slot not holding its current copy, which is erased
- * first. Nothing is written if the payload equals the current copy.
+ * first. Nothing is written if the payload equals the current copy. The flash
+ * takes whole write blocks, so the payload is padded to one.
  *
  * @param slots: record storage state, updated once the write succeeds.
  * @param data: payload to be written.
@@ -216,9 +219,17 @@ static int readRecord(struct nvmSlots *slots, void *data, size_t len)
 static int writeRecord(struct nvmSlots *slots, const void *data, size_t len)
 {
     const uint16_t crc = crc_ccitt(data, len);
+    const size_t padded = ROUND_UP(len, NVM_WRITE_ALIGN);
+    uint8_t buf[NVM_RECORD_MAX];
 
     if (slots->valid && (crc == slots->crc))
         return 0;
+
+    if (padded > sizeof(buf))
+        return -EINVAL;
+
+    memcpy(buf, data, len);
+    memset(&buf[len], 0xFF, padded - len);
 
     const uint8_t slot = slots->valid ? ((slots->slot + 1) % NVM_SLOTS) : 0;
     const uint16_t seq = slots->valid ? (slots->seq + 1) : 0;
@@ -234,7 +245,7 @@ static int writeRecord(struct nvmSlots *slots, const void *data, size_t len)
         return ret;
 
     // The header goes last: without its magic value the slot is not valid
-    ret = nvm_write(0, NVM_PART_STORAGE, off + sizeof(rec), data, len);
+    ret = nvm_write(0, NVM_PART_STORAGE, off + sizeof(rec), buf, padded);
     if (ret < 0)
         return ret;
 
