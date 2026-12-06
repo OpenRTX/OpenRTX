@@ -190,16 +190,16 @@ void bk4819_maskSetRegister(const struct BK4819 *dev, uint8_t reg,
 void bk4819_init(const struct BK4819 *dev)
 {
     const uint16_t micSens = BK4819_REG7D_UNDOC
-                           | BK4819_REG7D_MIC_GAIN(BK4819_DEFAULT_MIC_GAIN);
+                           | BK4819_REG7D_MIC_GAIN(dev->cfg->micGain);
     const uint16_t afGains =
         BK4819_REG48_UNDOC
         | BK4819_REG48_AF_RX_GAIN1(BK4819_DEFAULT_RX_AUDIO_GAIN1)
         | BK4819_REG48_AF_RX_GAIN2(BK4819_DEFAULT_RX_AUDIO_GAIN2)
-        | BK4819_REG48_AF_DAC_GAIN(BK4819_DEFAULT_AF_DAC_GAIN);
-    const uint16_t pa = BK4819_REG36_PA_BIAS(BK4819_DEFAULT_PA_BIAS)
+        | BK4819_REG48_AF_DAC_GAIN(dev->cfg->afDacGain);
+    const uint16_t pa = BK4819_REG36_PA_BIAS(dev->cfg->paBias)
                       | BK4819_REG36_PA_CTL_ENABLE
-                      | BK4819_REG36_PA_GAIN1(BK4819_DEFAULT_PA_GAIN1)
-                      | BK4819_REG36_PA_GAIN2(BK4819_DEFAULT_PA_GAIN2);
+                      | BK4819_REG36_PA_GAIN1(dev->cfg->paGain1)
+                      | BK4819_REG36_PA_GAIN2(dev->cfg->paGain2);
     const uint16_t afOutput = BK4819_REG47_AF_OUTPUT_INVERSE
                             | BK4819_REG47_UNDOC
                             | BK4819_REG47_AF_OUTPUT(BK4819_AF_MUTE);
@@ -213,9 +213,12 @@ void bk4819_init(const struct BK4819 *dev)
      * register writes don't take the bus lock, except those of the setters
      * it calls.
      *
-     * Init sequence of the A36Plus driver's bk4819_init(), except REG_36,
-     * REG_47, REG_48 and REG_7D, which differ on the C62:
+     * Init sequence of the A36Plus driver's bk4819_init(), except the PA
+     * (REG_36), AF DAC gain (REG_48) and mic gain (REG_7D), which come from
+     * the board configuration, and REG_47, the value of the UV-K5 firmware's
+     * BK4819_SetAF():
      * https://github.com/Jamie793/A36Plus_Radio/blob/530a6089c0dba2023c6b7aa9e13d10cd8128ba4a/Drivers/BK4819/bk4819.c#L123-L176
+     * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L343
      */
     writeReg(dev, 0x00, BIT(15)); // Soft Reset
     writeReg(dev, 0x00, 0);       // Normal operation
@@ -270,7 +273,7 @@ void bk4819_init(const struct BK4819 *dev)
     writeReg(dev, 0x45, 0x3201); // 300Hz AF Response coefficient for Rx
     writeReg(dev, 0x28, 0x6b38); // Expander
     writeReg(dev, 0x29, 0xb4cb); // Compress
-    // PA bias 2.8 V, PACTL output enabled, both PA gains at maximum: +7.26 dBm
+    // PA bias and gains of the board, PACTL output enabled
     writeReg(dev, 0x36, pa);
     writeReg(dev, 0x47, afOutput);
 
@@ -455,7 +458,7 @@ void bk4819_setAudioMode(const struct BK4819 *dev, enum bk4819_audioMode mode)
     bk4819_setBandwidth(dev, BK4819_BW_12K5);
     bk4819_setRxAudioGain(dev, BK4819_DEFAULT_RX_AUDIO_GAIN1,
                           BK4819_DEFAULT_RX_AUDIO_GAIN2);
-    bk4819_setMicGain(dev, BK4819_DEFAULT_MIC_GAIN);
+    bk4819_setMicGain(dev, dev->cfg->micGain);
 }
 
 void bk4819_setTxDeviation(const struct BK4819 *dev, bool enable,

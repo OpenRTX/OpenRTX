@@ -283,17 +283,8 @@ enum {
     BK4819_DEFAULT_TX_DEVIATION = 0x4d2,
     BK4819_DEFAULT_RX_AUDIO_GAIN1 = 0,
     BK4819_DEFAULT_RX_AUDIO_GAIN2 = 0x3c,
-    /*
-     * No published source: the A36Plus init sequence sets 15 and the stock
-     * C62 firmware 4
-     */
-    BK4819_DEFAULT_AF_DAC_GAIN = 1,
-    BK4819_DEFAULT_MIC_GAIN = 0x19,
     BK4819_DEFAULT_TX_DCF_BW = 5,
     BK4819_DEFAULT_RX_DCF_BW = 6,
-    BK4819_DEFAULT_PA_BIAS = 0xdf, ///< 2.8 V.
-    BK4819_DEFAULT_PA_GAIN1 = 7,
-    BK4819_DEFAULT_PA_GAIN2 = 7,
 };
 
 /**

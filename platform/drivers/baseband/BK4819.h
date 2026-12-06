@@ -68,6 +68,17 @@ enum bk4819_gpio {
 };
 
 /**
+ * Values of the BK4819 init sequence which depend on the board.
+ */
+struct BK4819Cfg {
+    uint8_t paBias;    ///< REG_36 PA bias.
+    uint8_t paGain1;   ///< REG_36 PA gain 1, 0 to 7.
+    uint8_t paGain2;   ///< REG_36 PA gain 2, 0 to 7.
+    uint8_t afDacGain; ///< REG_48 AF DAC gain, 0 to 15.
+    uint8_t micGain;   ///< REG_7D microphone sensitivity, 0 to 31.
+};
+
+/**
  * BK4819 device data.
  *
  * Register access happens over the chip's 3-wire, SPI-like serial bus
@@ -82,6 +93,7 @@ enum bk4819_gpio {
 struct BK4819 {
     const struct spiDevice *spi; ///< SPI bus device
     struct gpioPin scn;          ///< Chip select, active low
+    const struct BK4819Cfg *cfg; ///< Board configuration
 };
 
 /**
