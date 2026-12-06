@@ -52,7 +52,7 @@
 
 /*
  * Linker section holding the framebuffer. A target may place it in another
- * memory, even one not cleared at startup: gfx_init() clears it.
+ * memory.
  */
 #ifndef CONFIG_FB_SECTION
 #define CONFIG_FB_SECTION ".bss.fb"
@@ -183,7 +183,6 @@ static char text[32];
 void gfx_init()
 {
     display_init();
-    gfx_clearScreen();
 
     // Clear text buffer
     memset(text, 0x00, 32);
