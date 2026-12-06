@@ -16,20 +16,16 @@ extern "C" {
 #endif
 
 /**
- * Wrapper of the Zephyr GPIO controllers, for the generic OpenRTX drivers
- * based on the gpioPin API: on Zephyr targets the GPIOs are owned by the
- * Zephyr device model.
- */
-extern const struct gpioApi gpioZephyr_ops;
-
-/**
- * Instantiate a GPIO device backed by a Zephyr GPIO controller. Pin numbers
- * are those of the controller.
+ * Instantiate a GPIO device backed by a Zephyr GPIO controller, for the
+ * generic OpenRTX drivers based on the gpioPin API: on Zephyr targets the
+ * GPIOs are owned by the Zephyr device model. Pin numbers are those of the
+ * controller.
  *
  * @param name: device name.
  * @param label: devicetree node label of the GPIO controller.
  */
 #define GPIO_ZEPHYR_DEVICE_DEFINE(name, label)      \
+    extern const struct gpioApi gpioZephyr_ops;     \
     const struct gpioDev name = {                   \
         .api = &gpioZephyr_ops,                     \
         .priv = DEVICE_DT_GET(DT_NODELABEL(label)), \
