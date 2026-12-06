@@ -108,19 +108,33 @@ enum {
 #define BK4819_REG36_PA_GAIN1(x) (((x) << 3) & BK4819_REG36_PA_GAIN1_MASK)
 #define BK4819_REG36_PA_GAIN2(x) ((x) & BK4819_REG36_PA_GAIN2_MASK)
 
-/* REG_37: power and LDOs */
+/*
+ * REG_37: power and LDOs, as the UV-K5 firmware's RX_TurnOn() describes it:
+ * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L346-L361
+ */
 enum {
-    /*
-     * As BK4819_REG37_ACTIVE with the RF LDO at 2.4 V: the value of the
-     * A36Plus init sequence, see bk4819_init().
-     */
-    BK4819_REG37_STARTUP = 0x1d0f,
-    /*
-     * DSP voltage 1, ANA, VCO, RF and PLL LDOs at 2.7 V, reserved bit 3 set,
-     * DSP, crystal and band gap on, as the UV-K5 firmware's RX_TurnOn():
-     * https://github.com/DualTachyon/uv-k5-firmware/blob/6f8afac8864e0349ecf8b10f91ce8f69273013db/driver/bk4819.c#L346-L361
-     */
-    BK4819_REG37_ACTIVE = 0x1f0f,
+    BK4819_REG37_DSP_VOLTAGE_MASK = 0x7000,
+    BK4819_REG37_ANA_LDO_2V7 = BIT(11), ///< Clear for 2.4 V.
+    BK4819_REG37_VCO_LDO_2V7 = BIT(10), ///< Clear for 2.4 V.
+    BK4819_REG37_RF_LDO_2V7 = BIT(9),   ///< Clear for 2.4 V.
+    BK4819_REG37_PLL_LDO_2V7 = BIT(8),  ///< Clear for 2.4 V.
+    BK4819_REG37_UNDOC = BIT(3),        ///< Reserved, set as the UV-K5 does.
+    BK4819_REG37_DSP_ENABLE = BIT(2),
+    BK4819_REG37_XTAL_ENABLE = BIT(1),
+    BK4819_REG37_BANDGAP_ENABLE = BIT(0),
+};
+
+#define BK4819_REG37_DSP_VOLTAGE(x) \
+    (((x) << 12) & BK4819_REG37_DSP_VOLTAGE_MASK)
+
+enum {
+    BK4819_REG37_ACTIVE = BK4819_REG37_DSP_VOLTAGE(1) | BK4819_REG37_ANA_LDO_2V7
+                        | BK4819_REG37_VCO_LDO_2V7 | BK4819_REG37_RF_LDO_2V7
+                        | BK4819_REG37_PLL_LDO_2V7 | BK4819_REG37_UNDOC
+                        | BK4819_REG37_DSP_ENABLE | BK4819_REG37_XTAL_ENABLE
+                        | BK4819_REG37_BANDGAP_ENABLE,
+    /* The A36Plus init sequence's value, see bk4819_init() */
+    BK4819_REG37_STARTUP = BK4819_REG37_ACTIVE & ~BK4819_REG37_RF_LDO_2V7,
 };
 
 /* REG_40: TX deviation */
