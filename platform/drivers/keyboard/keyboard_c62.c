@@ -6,7 +6,7 @@
 
 #include <interfaces/keyboard.h>
 #include <zephyr/drivers/gpio.h>
-#include <zephyr/kernel.h>
+#include <interfaces/delays.h>
 #include <zephyr/device.h>
 
 #define ROW1_NODE DT_NODELABEL(row1)
@@ -32,10 +32,15 @@ static const struct gpio_dt_spec col5 = GPIO_DT_SPEC_GET(COL5_NODE, gpios);
  * The scan drives one of the five column lines at a time and reads the four
  * row lines.
  */
-static const struct gpio_dt_spec *const driveLines[] = { &col1, &col2, &col3,
-                                                         &col4, &col5 };
-static const struct gpio_dt_spec *const senseLines[] = { &row1, &row2, &row3,
-                                                         &row4 };
+static const struct gpio_dt_spec *const driveLines[] = {
+    &col1, &col2, &col3, &col4, &col5,
+};
+static const struct gpio_dt_spec *const senseLines[] = {
+    &row1,
+    &row2,
+    &row3,
+    &row4,
+};
 
 #define SIDEKEY_NODE DT_NODELABEL(sidekey)
 
@@ -72,7 +77,7 @@ keyboard_t kbd_getKeys()
         gpio_pin_set_dt(driveLines[d], 1);
 
         // Small delay to stabilize
-        k_busy_wait(1);
+        delayUs(1);
 
         for (size_t s = 0; s < ARRAY_SIZE(senseLines); s++) {
             if (gpio_pin_get_dt(senseLines[s]) == 1)
