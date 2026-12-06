@@ -108,7 +108,8 @@ void BK1080_SetFrequency(const struct BK1080 *dev, uint32_t frequency,
 
     BK1080_WriteRegister(dev, BK1080_REG_03_CHANNEL, channel);
     delayMs(10);
-    BK1080_WriteRegister(dev, BK1080_REG_03_CHANNEL, channel | 0x8000);
+    BK1080_WriteRegister(dev, BK1080_REG_03_CHANNEL,
+                         channel | BK1080_REG_03_TUNE);
 }
 
 void BK1080_GetFrequencyDeviation(const struct BK1080 *dev, uint32_t Frequency)

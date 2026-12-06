@@ -33,6 +33,10 @@ enum BK1080_Register {
     BK1080_REG_25_INTERNAL = 0x19U,
 };
 
+// REG 03
+
+#define BK1080_REG_03_TUNE (1U << 15)
+
 // REG 05
 
 #define BK1080_REG_05_SHIFT_BAND 6
