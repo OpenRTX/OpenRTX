@@ -19,18 +19,21 @@
 
 ZEPHYR_FLASH_DEVICE_DEFINE(eflash, flash_controller);
 
-/* Partitions of the flash memory, as in platform/targets/c62/c62.dts */
+/*
+ * Partitions of the flash memory, as in platform/targets/c62/c62.dts.
+ * Partition 0 is the whole device, so partition N is memPartitions[N - 1].
+ */
 enum {
     NVM_PART_STORAGE = 1, ///< OpenRTX settings and VFO.
     NVM_PART_CALIB = 2,   ///< Stock firmware's settings journal, never written.
 };
 
 static const struct nvmPartition memPartitions[] = {
-    {
+    [NVM_PART_STORAGE - 1] = {
         .offset = FIXED_PARTITION_OFFSET(storage_partition),
         .size = FIXED_PARTITION_SIZE(storage_partition),
     },
-    {
+    [NVM_PART_CALIB - 1] = {
         .offset = FIXED_PARTITION_OFFSET(factory_cal),
         .size = FIXED_PARTITION_SIZE(factory_cal),
     },
@@ -59,7 +62,7 @@ const struct nvmTable nvmTab = {
  * erased or corrupted storage: the valid slot with the newest sequence number
  * is current.
  */
-#define SECTOR_SIZE 0x1000
+#define SECTOR_SIZE DT_PROP(DT_ALIAS(flash), erase_block_size)
 #define NVM_RECORDS 2 /* Settings and VFO, whose slots alternate */
 #define NVM_SLOTS 2
 #define SETTINGS_ADDR 0x0000
@@ -74,9 +77,9 @@ const struct nvmTable nvmTab = {
  * sequence number zero is the same as those written before the slots.
  */
 struct nvmRecord {
-    uint32_t magic;
-    uint16_t check;
-    uint16_t seq;
+    uint32_t magic; ///< NVM_MAGIC in a written slot
+    uint16_t check; ///< CRC16 of the payload XORed with the sequence number
+    uint16_t seq;   ///< Sequence number, one more at each write
 };
 
 /**
