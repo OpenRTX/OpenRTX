@@ -40,11 +40,6 @@ enum {
     BK4819_REG_WRITE = 0,
 };
 
-/* REG_0A: GPIO input levels (read only). Pin n is n bits below pin 0 */
-enum {
-    BK4819_REG0A_INPUT_PIN0 = 0x0040,
-};
-
 /* REG_07: CTCSS/CDCSS frequency */
 enum {
     BK4819_REG07_MODE_CDCSS = 0x4000,
@@ -56,6 +51,11 @@ enum {
 enum {
     BK4819_REG08_CDCSS_HIGH = BIT(15), ///< High 12 bits; clear for the low.
     BK4819_REG08_CDCSS_CODE_MASK = 0x0fff,
+};
+
+/* REG_0A: GPIO input levels (read only). Pin n is n bits below pin 0 */
+enum {
+    BK4819_REG0A_INPUT_PIN0 = 0x0040,
 };
 
 /* REG_0C: status (read only) */
@@ -188,7 +188,11 @@ enum {
      * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819-regs.h#L32
      */
     BK4819_REG48_AF_DAC_GAIN_MASK = 0x000f,
-    /* Bits 15, 13 and 12, set by the A36Plus init sequence */
+    /*
+     * Bits 15 to 12, one undocumented field at 11, as the A36Plus init
+     * sequence and the UV-K5 custom firmware set it:
+     * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819.c#L70-L92
+     */
     BK4819_REG48_UNDOC = 0xb000,
 };
 
@@ -263,7 +267,11 @@ enum {
 /* REG_7D: microphone sensitivity */
 enum {
     BK4819_REG7D_MIC_GAIN_MASK = 0x001f,
-    /* Bits 15 to 13, 11, 8 and 6, set by the A36Plus init sequence */
+    /*
+     * Bits 15 to 13, 11, 8 and 6, undocumented: the value the A36Plus init
+     * sequence and the UV-K5 custom firmware write with the mic gain at 0:
+     * https://github.com/egzumer/uv-k5-firmware-custom/blob/7607f0a4bd6203d1f06b70556fc1ce0d7399d6b3/driver/bk4819.c#L68
+     */
     BK4819_REG7D_UNDOC = 0xe940,
 };
 
