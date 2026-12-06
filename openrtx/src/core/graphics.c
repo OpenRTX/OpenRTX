@@ -102,6 +102,12 @@ enum rgb565Mask {
     RGB565_BLUE_MASK = 0x001F,
 };
 
+/**
+ * Convert a color to an RGB565 pixel, in the CPU byte order.
+ *
+ * @param true_color: color to convert.
+ * @return the RGB565 pixel.
+ */
 static uint16_t _true2highColor(color_t true_color)
 {
     return ((true_color.r << 8) & RGB565_RED_MASK)
