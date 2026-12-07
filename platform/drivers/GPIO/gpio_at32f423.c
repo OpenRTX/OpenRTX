@@ -26,12 +26,13 @@ static inline void setGpioAf(void *port, uint8_t pin, const uint8_t af)
 void gpio_setMode(const void *port, const uint8_t pin, const uint16_t mode)
 {
     gpio_type *p = (gpio_type *)(port);
+    const uint8_t af = (mode >> 8) & 0x0F;
     p->cfgr &= ~(3 << (pin * 2));
     p->omode &= ~(1 << pin);
     p->odrvr &= ~(3 << (pin * 2));
     p->pull &= ~(3 << (pin * 2));
 
-    switch (mode) {
+    switch (mode & 0xFF) {
         case INPUT:
             // (CFGR=00 OMODE=0 PULL=00)
             p->cfgr |= GPIO_MODE_INPUT << (pin * 2);
@@ -86,6 +87,7 @@ void gpio_setMode(const void *port, const uint8_t pin, const uint16_t mode)
             p->cfgr |= GPIO_MODE_MUX << (pin * 2);
             p->omode |= GPIO_OUTPUT_PUSH_PULL << pin;
             p->pull |= GPIO_PULL_NONE << (pin * 2);
+            setGpioAf(p, pin, af);
             break;
 
         case ALTERNATE_OD:
@@ -93,6 +95,7 @@ void gpio_setMode(const void *port, const uint8_t pin, const uint16_t mode)
             p->cfgr |= GPIO_MODE_MUX << (pin * 2);
             p->omode |= GPIO_OUTPUT_OPEN_DRAIN << pin;
             p->pull |= GPIO_PULL_NONE << (pin * 2);
+            setGpioAf(p, pin, af);
             break;
 
         default:
