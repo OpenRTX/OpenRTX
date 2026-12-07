@@ -35,7 +35,7 @@ void IRQbspInit()
     SysTick->LOAD = SystemCoreClock / miosix::TICK_FREQ;
 
     // Bring up USART1
-    gpio_setMode(USART6_TX, ALTERNATE);
+    gpio_setMode(USART6_TX, ALTERNATE | ALTERNATE_FUNC(8));
     usart6_init(115200);
     usart6_IRQwrite("Starting system...\r\n");
 }
