@@ -2,7 +2,7 @@
 ## OpenRTX - Modular Open Source Radio Firmware
 ##
 project('OpenRTX', ['c', 'cpp'],
-  version : '0.4.5',
+  version : '0.5.0',
   default_options : ['warning_level=3', 'b_staticpic=false'])
 
 ##

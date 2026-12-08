@@ -7,6 +7,73 @@
 CHANGELOG
 =========
 
+v0.5.0 "Persistent" - 2026-12-08
+=================================
+Added
+-----
+- core: persistence of VFO state and settings on all devices, with periodic save
+- M17: text messaging (SMS) with message inbox, detail and compose screens
+- M17: soft-decision Viterbi and Golay decoding, improving reception of voice and text messages on weak signals
+- MD-9600: the channel knob changes channel and scrolls the menus
+- MD-9600: hand mic key B opens the macro menu, as the monitor key
+- dsp: low pass decimator and fixed-point FIR filter
+- nvm: driver for emulated flash memory
+- nvm: functions to erase entire partitions and retrieve device info
+- rtx: packet interface API for operating modes
+
+Changed
+-------
+- ui: squelch is set in S-levels, matching the S-meter on the display
+- core: M17 parameters and FM squelch moved from settings to VFO state
+- M17: transmit a 160 ms preamble
+- AGENTS.md and CONTRIBUTING.md updated with review conventions and PR hygiene
+- build: faster codec2 on ARM through single precision constants
+- build: incremental Zephyr builds pick up changes to board files
+- build: radio_tool pinned to v0.5.1
+
+Fixed
+-----
+- core: microphone gain wrapping around on loud speech
+- M17: less hiss and sibilance in transmitted audio on radios that oversample the mic
+- M17: receiver sometimes staying silent when joining a transmission in progress
+- M17: end of received voice transmissions being cut off
+- M17: missed voice frames and SMS messages after the channel has been idle
+- M17: missed callsigns and SMS messages on a quiet channel or one shared with DMR
+- M17: reception after a transmission fades out, and slow detection of the end of a transmission
+- M17: demodulator not following the signal level during a transmission
+- M17: click sound at the start of each transmission
+- AK2365A: 7.5 kHz IF filter selection
+- CS7000-PLUS: cleaner FM receive, full deviation on 25 kHz channels, narrow-channel RX filter
+- CS7000-PLUS: CTCSS tone squelch on receive
+- CS7000-PLUS: FM de-emphasis lost after a transmission
+- MD-9600: power button acting before being released
+- MD-UV3x0, DM-1701: factory calibration not used for TX power and deviation on 2 m channels
+- MDx: rare display freeze
+- RT-4D: backlight control not working
+- dsp: undefined behaviour in the DC block filter on negative samples
+- GDx: I2C0 used before being initialized
+- linux: empty sample in the emulated GPS feed
+- M17: AES and scrambler encryption types not matching the specification
+- nvm: AT24Cx write across page boundary
+- ttwrplus: flash partition mapping and alias
+- MK22: restored virtual COM port functionality
+
+Thanks to
+---------
+- d0ukan
+- Jim N1ADJ
+- Karel Kadlec
+- Lieven AI5US
+- Marco DM4RCO
+- Marko13
+- Morgan ON4MOD
+- Rick KD0OSS
+- Ryan K0RET
+- Silvano IU2KWO
+- Steve N4IRS
+- Supermagnum
+- Wojciech SP5WWP
+
 v0.4.5 - 2026-09-25
 ===================
 Added
