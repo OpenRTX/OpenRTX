@@ -69,14 +69,18 @@ typedef struct {
         WORK_MODE; /* 0x100 work_mode (FM-analog 0x6e; bit7 = FM modulator) */
     volatile uint32_t
         RF_MODE;   /* 0x104 baseband RF-interface mode (FM 0x034c9060) */
-    uint32_t RESERVED4[2];        /* 0x108 - 0x10c */
+    volatile uint32_t
+        SIG_CENTER; /* 0x108 two-point MOD1/MOD2 centre/offset (DMR 0x6868e7e7) */
+    volatile uint32_t TX_IF_FREQ; /* 0x10c TX IF frequency word (0x000bb800) */
     volatile uint32_t RF_CONTROL; /* 0x110 tx_pre_on / rf_pre_on_tx */
     volatile uint32_t
-        RF_MOD_BIAS;       /* 0x114 two-point MOD1/MOD2 amplitude (deviation) */
-    uint32_t RESERVED5[2]; /* 0x118 - 0x11c */
+        RF_MOD_BIAS;    /* 0x114 two-point MOD1/MOD2 amplitude (deviation) */
     volatile uint32_t
-        THRESHOLD_VALUE;   /* 0x120 RX sync-detection thresholds (§9.2.2.9) */
-    uint32_t RESERVED6[17];       /* 0x124 - 0x164 */
+        DEV_LIMITER;    /* 0x118 TX deviation limit (§9.2.2.7, reset 0xff00) */
+    uint32_t RESERVED5; /* 0x11c */
+    volatile uint32_t
+        THRESHOLD_VALUE;    /* 0x120 RX sync-detection thresholds (§9.2.2.9) */
+    uint32_t RESERVED6[17]; /* 0x124 - 0x164 */
     volatile uint32_t SLOT_GUARD; /* 0x168 TDMA slot guard */
     uint32_t RESERVED7[17];       /* 0x16c - 0x1ac */
     volatile uint32_t RX_IF_FREQ; /* 0x1b0 RX IF frequency word */
@@ -90,13 +94,15 @@ typedef struct {
                                         unused in this FM-only build (RX-capture/future) */
     uint32_t RESERVED9[23];          /* 0x3a4 - 0x3fc */
     volatile uint32_t
-        LAYER2_CONTROL;  /* 0x400 DMR L2 [7]txen [6]rxen TDMA slot-sync;
-                            unused in this FM-only build (map completeness) */
-    uint32_t RESERVED10; /* 0x404 */
+        LAYER2_CONTROL;   /* 0x400 L2 [7]txen [6]rxen [1]tx_master_mode */
     volatile uint32_t
-        LAYER2_TXRX_CTRL; /* 0x408 DMR L2 tx/rx next-slot enable (TDMA slot-sync);
-                             unused in this FM-only build (map completeness) */
-    uint32_t RESERVED11[85]; /* 0x40c - 0x55c */
+        LAYER2_SLOTON;    /* 0x404 [0]dll_tx_slot_on: TDMA slot engine start */
+    volatile uint32_t
+        LAYER2_TXRX_CTRL; /* 0x408 L2 [7]txnextsloten [6]rxnextsloten */
+    uint32_t RESERVED11a[4]; /* 0x40c - 0x418 */
+    volatile uint32_t
+        LAYER2_STATUS; /* 0x41c [31]tx_slot_choose [8:0]tx_bit_cnt (§10.2.2.23) */
+    uint32_t RESERVED11b[80]; /* 0x420 - 0x55c */
     volatile uint32_t
         FM_PTT; /* 0x560 bit0=1 keys the modem FM-TX engine (ch.11) */
 } SOCSYS_TypeDef;
@@ -113,6 +119,12 @@ static_assert(offsetof(SOCSYS_TypeDef, LINEOUT_CTRL) == 0x88,
               "SOCSYS LINEOUT_CTRL");
 static_assert(offsetof(SOCSYS_TypeDef, WORK_MODE) == 0x100, "SOCSYS WORK_MODE");
 static_assert(offsetof(SOCSYS_TypeDef, RF_MODE) == 0x104, "SOCSYS RF_MODE");
+static_assert(offsetof(SOCSYS_TypeDef, SIG_CENTER) == 0x108,
+              "SOCSYS SIG_CENTER");
+static_assert(offsetof(SOCSYS_TypeDef, TX_IF_FREQ) == 0x10c,
+              "SOCSYS TX_IF_FREQ");
+static_assert(offsetof(SOCSYS_TypeDef, DEV_LIMITER) == 0x118,
+              "SOCSYS DEV_LIMITER");
 static_assert(offsetof(SOCSYS_TypeDef, THRESHOLD_VALUE) == 0x120,
               "SOCSYS THRESHOLD_VALUE");
 static_assert(offsetof(SOCSYS_TypeDef, SLOT_GUARD) == 0x168,
@@ -124,14 +136,31 @@ static_assert(offsetof(SOCSYS_TypeDef, MODEM_IRQ_ACK) == 0x3a0,
               "SOCSYS MODEM_IRQ_ACK");
 static_assert(offsetof(SOCSYS_TypeDef, LAYER2_CONTROL) == 0x400,
               "SOCSYS LAYER2_CONTROL");
+static_assert(offsetof(SOCSYS_TypeDef, LAYER2_SLOTON) == 0x404,
+              "SOCSYS LAYER2_SLOTON");
 static_assert(offsetof(SOCSYS_TypeDef, LAYER2_TXRX_CTRL) == 0x408,
               "SOCSYS LAYER2_TXRX_CTRL");
+static_assert(offsetof(SOCSYS_TypeDef, LAYER2_STATUS) == 0x41c,
+              "SOCSYS LAYER2_STATUS");
 static_assert(offsetof(SOCSYS_TypeDef, FM_PTT) == 0x560, "SOCSYS FM_PTT");
 
 /* work_mode / interrupt-mask value macros (analog FM). */
 #define WORK_MODE_FM_MOD 0x80u /* work_mode bit7: FM analog modulator mode */
 #define SYS_INTERP_MASK_FM_VENDOR \
     0x0001007fu /* vendor FM modem/Layer-2 interrupt-mask value */
+
+/*
+ * 4FSK physical-layer (Layer-1) TX: WORK_MODE layermode [4:3] = 0 streams
+ * CPU-staged dibit bytes from the two modem TX-RAM symbol banks at the native
+ * 38.4 kHz / 8 = 4800 sym/s, with no Layer-2 framing (software guide §9.5.1,
+ * §9.5.3 Table 48).  Values from the vendor V2.1.3 RF-align / BER-test path
+ * (wire_cmd03_rf_align @ 0x030429e8).
+ */
+#define WORK_MODE_PHY_CONTINUOUS 0x02u /* physical layer, continuous TX */
+#define LAYER2_CONTROL_TX_MASTER 0x82u /* [7]txen + [1]tx_master_mode */
+#define LAYER2_TXRX_CTRL_PHY_TX 0x81u  /* [7]txnextsloten + [0]autotest */
+#define MODEM_TX_RAM ((volatile uint8_t *)0x16000000u) /* SEND_DATA0 */
+#define MODEM_TX_BANK1_OFFSET 0x24u                    /* SEND_DATA1 */
 
 /* HD2 board PTC pad-mux values (HD2_DIPLEX2_*) live in targets/HD2/pinmap.h. */
 

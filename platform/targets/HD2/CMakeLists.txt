@@ -103,6 +103,7 @@ set(ORTX_RADIO
     ${ORTX}/openrtx/src/rtx/OpMode_FM.cpp
     ${ORTX}/platform/drivers/baseband/radio_HD2.cpp
     ${ORTX}/platform/drivers/baseband/AT1846S_HD2.cpp
+    ${ORTX}/platform/drivers/baseband/fsk4Hrc7000.c
     ${ORTX}/platform/drivers/audio/audio_HD2.c)
 
 # --- Vendored helper libs the core pulls in ---------------------------------
