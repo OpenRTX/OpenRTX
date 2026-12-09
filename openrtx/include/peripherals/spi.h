@@ -93,11 +93,14 @@ struct spiBus {
  * present.
  *
  * @param bus: pointer to bus descriptor.
+ * @return zero on success, a negative error code on failure.
  */
-static inline void spiBus_init(const struct spiBus *bus)
+static inline int spiBus_init(const struct spiBus *bus)
 {
-    if (bus->mutex != NULL)
-        pthread_mutex_init(bus->mutex, NULL);
+    if (bus->mutex == NULL)
+        return 0;
+
+    return -pthread_mutex_init(bus->mutex, NULL);
 }
 
 /**
@@ -123,21 +126,22 @@ static inline int spiBus_lock(const struct spiBus *bus)
     if (bus->mutex == NULL)
         return 0;
 
-    return pthread_mutex_lock(bus->mutex);
+    return -pthread_mutex_lock(bus->mutex);
 }
 
 /**
  * Attempt to acquire exclusive ownership on an SPI bus.
  *
  * @param bus: pointer to bus descriptor.
- * @return zero on success, a negative error code on failure.
+ * @return zero on success, a negative error code on failure, -EBUSY if the bus
+ * is already locked.
  */
 static inline int spiBus_tryLock(const struct spiBus *bus)
 {
     if (bus->mutex == NULL)
         return 0;
 
-    return pthread_mutex_trylock(bus->mutex);
+    return -pthread_mutex_trylock(bus->mutex);
 }
 
 /**
@@ -151,7 +155,7 @@ static inline int spiBus_release(const struct spiBus *bus)
     if (bus->mutex == NULL)
         return 0;
 
-    return pthread_mutex_unlock(bus->mutex);
+    return -pthread_mutex_unlock(bus->mutex);
 }
 
 /**
