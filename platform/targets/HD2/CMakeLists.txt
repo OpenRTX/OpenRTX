@@ -113,11 +113,65 @@ set(ORTX_LIBS
     ${ORTX}/lib/minmea/minmea.c
     ${ORTX}/lib/QRCode/qrcode.c)
 
+# --- M17 --------------------------------------------------------------------
+# OpenRTX M17 operating mode.  The 4FSK signal comes from the HR_C7000 hardware
+# modulator (CONFIG_M17_HW_MODULATOR): Modulator_HRC7000.cpp replaces the
+# baseband Modulator.cpp.  The M17 encoder reads the microphone through the
+# PCM capture bridge (inputStream_HD2.cpp); -DHD2_MIC_TONE=ON feeds it a 1 kHz
+# test tone instead (micTone_HD2.c).
+set(ORTX_M17
+    ${ORTX}/openrtx/src/core/audio_codec.c
+    ${ORTX}/openrtx/src/core/dsp.cpp
+    ${ORTX}/openrtx/src/rtx/OpMode_M17.cpp
+    ${ORTX}/openrtx/src/protocols/M17/DSP.cpp
+    ${ORTX}/openrtx/src/protocols/M17/Golay.cpp
+    ${ORTX}/openrtx/src/protocols/M17/MetaText.cpp
+    ${ORTX}/openrtx/src/protocols/M17/Callsign.cpp
+    ${ORTX}/openrtx/src/protocols/M17/Demodulator.cpp
+    ${ORTX}/openrtx/src/protocols/M17/FrameEncoder.cpp
+    ${ORTX}/openrtx/src/protocols/M17/FrameDecoder.cpp
+    ${ORTX}/openrtx/src/protocols/M17/LinkSetupFrame.cpp
+    ${ORTX}/platform/drivers/baseband/Modulator_HRC7000.cpp
+    ${ORTX}/platform/targets/HD2/codec2_hd2.c)
+
+# Codec2 for M17 voice: the fixed-point Codec2-mod fork, built with C2_FIXED.
+# Its codec2_init/encode/decode clash with the upstream codec2 API that
+# audio_codec.c uses, so they are renamed; codec2_hd2.c provides the upstream
+# API on top.
+set(CODEC2_MOD_PATH "" CACHE PATH "Path to the Codec2-mod source tree")
+if(NOT CODEC2_MOD_PATH)
+    message(FATAL_ERROR "M17 needs Codec2-mod: set -DCODEC2_MOD_PATH=<path>")
+endif()
+add_library(codec2_mod STATIC
+    ${CODEC2_MOD_PATH}/src/analysis.c
+    ${CODEC2_MOD_PATH}/src/codec2_mod.c
+    ${CODEC2_MOD_PATH}/src/delta_lsp_cb.c
+    ${CODEC2_MOD_PATH}/src/interp.c
+    ${CODEC2_MOD_PATH}/src/kiss_fft.c
+    ${CODEC2_MOD_PATH}/src/kiss_fftr.c
+    ${CODEC2_MOD_PATH}/src/lpc.c
+    ${CODEC2_MOD_PATH}/src/nlp.c
+    ${CODEC2_MOD_PATH}/src/quantise.c
+    ${CODEC2_MOD_PATH}/src/synthesis.c
+    ${CODEC2_MOD_PATH}/src/util.c
+    ${CODEC2_MOD_PATH}/src/fft_fixed.c)
+target_include_directories(codec2_mod PUBLIC ${CODEC2_MOD_PATH}/inc)
+target_compile_definitions(codec2_mod PRIVATE C2_FIXED
+    codec2_init=c2mod_init codec2_encode=c2mod_encode
+    codec2_decode=c2mod_decode)
+target_compile_options(codec2_mod PRIVATE
+    -w -ffunction-sections -fdata-sections
+    -fsingle-precision-constant -fno-math-errno)
+
 add_executable(openrtx_hd2
     ${ORTX}/openrtx/src/main.c
     ${CMAKE_SOURCE_DIR}/hd2_glue.cpp
     ${CMAKE_SOURCE_DIR}/hd2_core_stubs.c
-    ${ORTX_CORE} ${ORTX_UI} ${ORTX_HD2} ${ORTX_RADIO} ${ORTX_STUBS} ${ORTX_LIBS})
+    ${ORTX_CORE} ${ORTX_UI} ${ORTX_HD2} ${ORTX_RADIO} ${ORTX_STUBS} ${ORTX_LIBS}
+    ${ORTX_M17})
+target_link_libraries(openrtx_hd2 PRIVATE codec2_mod)
+set_source_files_properties(${ORTX}/platform/targets/HD2/codec2_hd2.c
+    PROPERTIES COMPILE_DEFINITIONS C2_FIXED)
 
 target_include_directories(openrtx_hd2 PRIVATE
     ${CMAKE_SOURCE_DIR}

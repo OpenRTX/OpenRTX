@@ -37,6 +37,10 @@ extern "C" {
 /* AT1846S on-chip squelch comparator drives the FM RF squelch */
 #define CONFIG_RTX_RF_SQUELCH
 
+/* M17, transmitted through the HR_C7000 hardware 4FSK modulator */
+#define CONFIG_M17
+#define CONFIG_M17_HW_MODULATOR
+
 /* On-chip ADC channels (HR_C7000 ADC block). */
 enum AdcChannels {
     ADC_VBAT_CH = 2, /* battery pack, read through a 1:3 divider */
