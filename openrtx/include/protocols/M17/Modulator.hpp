@@ -15,6 +15,7 @@
 #include "protocols/M17/PwmCompensator.hpp"
 #include "protocols/M17/Constants.hpp"
 #include "core/audio_path.h"
+#include "hwconfig.h"
 #include <cstdint>
 #include <memory>
 #include <array>
@@ -24,6 +25,11 @@ namespace M17
 
 /**
  * Modulator device for M17 protocol.
+ *
+ * By default the 4FSK signal is generated in software as 48 kHz baseband audio
+ * and sent to the radio through an output audio stream. Targets with a
+ * hardware 4FSK modulator define CONFIG_M17_HW_MODULATOR and provide their own
+ * implementation of this class, which takes frames as dibit-packed symbols.
  */
 class Modulator
 {
@@ -85,6 +91,7 @@ public:
 
 private:
 
+#ifndef CONFIG_M17_HW_MODULATOR
     /**
      * Generate baseband stream from symbol stream.
      */
@@ -107,6 +114,7 @@ private:
     stream_sample_t              *idleBuffer;      ///< Half baseband buffer, free for processing.
     streamId                     outStream;        ///< Baseband output stream ID.
     pathId                       outPath;          ///< Baseband output path ID.
+#endif
     bool                         txRunning;        ///< Transmission running.
     bool                         invPhase;        ///< Invert signal phase
 
