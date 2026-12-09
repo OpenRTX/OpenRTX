@@ -25,7 +25,9 @@
  *   capture: microphone, radio -> application buffers or FM queues
  *   playback: application buffers or FM queues -> speaker, radio
  * Application rates use sample selection/repetition; 8 kHz inputs are
- * low-pass filtered first, so the mic's highs don't alias into the voice band.
+ * low-pass filtered first, so the mic's highs don't alias into the voice band,
+ * and 8 kHz outputs are interpolated, so no images of the voice reach the
+ * speaker.
  * Streams are circular and run continuously; callers process the idle half
  * between boundary notifications. FM routes have no application buffer and use
  * queues. The worker sleeps while nothing is captured or played.
@@ -132,11 +134,13 @@ struct inputState {
 };
 
 struct outputState {
-    int64_t deadline;           ///< Drain end, or 0 until it is estimated
-    struct endpoint endpoint;   ///< Stream state
-    struct sampleQueue fmQueue; ///< FM passthrough samples
-    uint32_t phase;             ///< Repeats of the current sample played
-    bool draining;              ///< Last block sent, waiting for the DAC
+    int64_t deadline;                  ///< Drain end, 0 until estimated
+    struct endpoint endpoint;          ///< Stream state
+    struct sampleQueue fmQueue;        ///< FM passthrough samples
+    struct lowPassInterpolator interp; ///< Anti-imaging filter
+    uint32_t phase;                    ///< Repeats of the current sample played
+    bool draining;                     ///< Last block sent, waiting for the DAC
+    bool filtered;                     ///< Interpolated through interp
 };
 
 static struct inputState inputs[CODEC_CHANNELS]
@@ -316,6 +320,8 @@ static void detach(struct endpoint *ep)
 
     if (ep->input)
         dsp_lowPassTerminate(&inputs[ep->channel].lowPass);
+    else
+        dsp_lowPassInterpolatorTerminate(&outputs[ep->channel].interp);
 }
 
 /**
@@ -847,8 +853,9 @@ static void outputAdvance(struct outputState *out, size_t count)
 }
 
 /**
- * Play an application stream, repeating each sample to reach 48 kHz. Copies
- * a run up to each block boundary.
+ * Play an application stream, repeating each sample to reach 48 kHz, or
+ * interpolating it for filtered streams. Copies a run up to each block
+ * boundary.
  *
  * @param out: output stream.
  * @param dst: first sample to write.
@@ -870,7 +877,11 @@ static size_t playStream(struct outputState *out, int16_t *dst, size_t stride,
         const stream_sample_t *src = &ep->ctx->buffer[ep->position];
         uint32_t phase = out->phase;
         for (size_t i = 0; i < run; i++) {
-            dst[(done + i) * stride] = *src;
+            int16_t sample = *src;
+            if (out->filtered)
+                sample = dsp_lowPassInterpolate(&out->interp, sample);
+
+            dst[(done + i) * stride] = sample;
             if (++phase == divisor) {
                 phase = 0;
                 src++;
@@ -1267,6 +1278,10 @@ static void attach(struct endpoint *ep, struct streamCtx *ctx)
         out->phase = 0;
         out->draining = false;
         out->deadline = 0;
+        // Filter every ratio the core has a filter for
+        dsp_lowPassInterpolatorTerminate(&out->interp);
+        int ret = dsp_lowPassInterpolatorInit(&out->interp, ep->divisor);
+        out->filtered = (ret == 0);
     }
 
     ctx->priv = ep;
