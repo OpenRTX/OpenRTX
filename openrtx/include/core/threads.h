@@ -20,7 +20,14 @@
 /**
  * Thread priority levels, UNIX-like: lower level, higher thread priority
  */
-#ifdef _MIOSIX
+#if defined(_MIOSIX) && defined(PLATFORM_HD2)
+// Miosix v3 counts the other way: the highest number is the highest priority,
+// and a thread created without a priority gets 1.
+#define THREAD_PRIO_RT      3
+#define THREAD_PRIO_HIGH    2
+#define THREAD_PRIO_NORMAL  1
+#define THREAD_PRIO_LOW     0
+#elif defined(_MIOSIX)
 #define THREAD_PRIO_RT      0
 #define THREAD_PRIO_HIGH    1
 #define THREAD_PRIO_NORMAL  2
