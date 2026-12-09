@@ -104,7 +104,9 @@ set(ORTX_RADIO
     ${ORTX}/platform/drivers/baseband/radio_HD2.cpp
     ${ORTX}/platform/drivers/baseband/AT1846S_HD2.cpp
     ${ORTX}/platform/drivers/baseband/fsk4Hrc7000.c
-    ${ORTX}/platform/drivers/audio/audio_HD2.c)
+    ${ORTX}/platform/drivers/audio/audio_HD2.c
+    ${ORTX}/platform/drivers/audio/inputStream_HD2.cpp
+    ${ORTX}/platform/drivers/audio/micTone_HD2.c)
 
 # --- Vendored helper libs the core pulls in ---------------------------------
 set(ORTX_LIBS
@@ -126,6 +128,11 @@ target_include_directories(openrtx_hd2 PRIVATE
     ${ORTX}/lib/minmea/include
     ${ORTX}/lib/QRCode/include
     ${ORTX}/lib/qdec/include)
+
+option(HD2_MIC_TONE "Feed the M17 encoder a 1 kHz test tone, not the microphone" OFF)
+if(HD2_MIC_TONE)
+    target_compile_definitions(openrtx_hd2 PRIVATE CONFIG_HD2_MIC_TONE)
+endif()
 
 target_compile_definitions(openrtx_hd2 PRIVATE
     PLATFORM_HD2 _MIOSIX FONT_UBUNTU_REGULAR timegm=mktime

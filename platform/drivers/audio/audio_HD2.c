@@ -143,10 +143,21 @@ const struct audioDevice outputDevices[] = {
     { NULL, 0, 0, SINK_SPK },
 };
 
+/* SOURCE_MIC is the microphone, read through the codec ADC and the PCM
+ * capture bridge (inputStream_HD2.cpp). A build with CONFIG_HD2_MIC_TONE
+ * (cmake -DHD2_MIC_TONE=ON) sends a 1 kHz test tone instead (micTone_HD2.c),
+ * for bench tests of the M17 transmit chain. */
+extern const struct audioDriver hd2_mic_audio_driver;
+extern const struct audioDriver hd2_mic_tone_driver;
+
 const struct audioDevice inputDevices[] = {
-    { NULL, 0, 0, SINK_MCU },
-    { NULL, 0, 0, SINK_RTX },
-    { NULL, 0, 0, SINK_SPK },
+    { NULL, 0, 0, SOURCE_MCU },
+    { NULL, 0, 0, SOURCE_RTX },
+#ifdef CONFIG_HD2_MIC_TONE
+    { &hd2_mic_tone_driver, NULL, 0, SOURCE_MIC },
+#else
+    { &hd2_mic_audio_driver, NULL, 0, SOURCE_MIC },
+#endif
 };
 
 /* --- board-level helpers ------------------------------------------------ */
