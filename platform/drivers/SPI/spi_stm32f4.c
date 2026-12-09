@@ -72,7 +72,7 @@ int spiStm32_init(const struct spiBus *bus, const uint32_t speed,
     if ((flags & SPI_FLAG_CPHA) != 0)
         spi->CR1 |= SPI_CR1_CPHA;
 
-    if ((flags & SPI_LSB_FIRST) != 0)
+    if ((flags & SPI_FLAG_LSB_FIRST) != 0)
         spi->CR1 |= SPI_CR1_LSBFIRST;
 
     spi->CR1 |= SPI_CR1_SPE; // Enable peripheral
