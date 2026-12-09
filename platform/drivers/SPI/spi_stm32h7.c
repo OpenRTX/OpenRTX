@@ -102,7 +102,7 @@ int spiStm32_init(const struct spiBus *bus, const uint32_t speed,
     if ((flags & SPI_FLAG_CPHA) != 0)
         spi->CFG2 |= SPI_CFG2_CPHA;
 
-    if ((flags & SPI_LSB_FIRST) != 0)
+    if ((flags & SPI_FLAG_LSB_FIRST) != 0)
         spi->CFG2 |= SPI_CFG2_LSBFRST;
 
     if (bus->mutex != NULL)

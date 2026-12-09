@@ -58,7 +58,7 @@ int spiBitbang_init(const struct spiBusCustom *bus)
     gpio_clearPin(cfg->clk.port, cfg->clk.pin);
 
     // Set MISO line as input only for full-duplex operation
-    if ((cfg->flags & SPI_HALF_DUPLEX) == 0)
+    if ((cfg->flags & SPI_FLAG_HALF_DUPLEX) == 0)
         gpio_setMode(cfg->miso.port, cfg->miso.pin, INPUT);
 
     return 0;

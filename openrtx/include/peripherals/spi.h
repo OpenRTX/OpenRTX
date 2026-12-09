@@ -18,11 +18,11 @@ extern "C" {
 /**
  * Enumeration type for SPI configuration flags
  */
-enum SPIFlags {
-    SPI_FLAG_CPOL = 1,   ///< Clock line is high when idle.
-    SPI_FLAG_CPHA = 2,   ///< Data lines are sampled on clock falling edge.
-    SPI_LSB_FIRST = 4,   ///< Transfer data LSB first.
-    SPI_HALF_DUPLEX = 8, ///< Half-duplex data transfer mode
+enum spiFlags {
+    SPI_FLAG_CPOL = 1,        ///< Clock line is high when idle.
+    SPI_FLAG_CPHA = 2,        ///< Data sampled on the second clock edge.
+    SPI_FLAG_LSB_FIRST = 4,   ///< Transfer data LSB first.
+    SPI_FLAG_HALF_DUPLEX = 8, ///< Half-duplex data transfer mode
 };
 
 struct spiBus;

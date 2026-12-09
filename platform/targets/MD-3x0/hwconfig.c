@@ -32,7 +32,7 @@ const struct spiConfig spiPllCfg =
     .mosi      = { PLL_DAT },
     .miso      = { PLL_DAT },
     .clkPeriod = SCK_PERIOD_FROM_FREQ(1000000),
-    .flags     = SPI_HALF_DUPLEX
+    .flags     = SPI_FLAG_HALF_DUPLEX
 };
 
 const struct spiConfig spiC5000Cfg =
