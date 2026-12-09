@@ -1293,6 +1293,10 @@ dsp_lowpass_test = executable('dsp_lowpass_test',
                               sources : unit_test_src + ['tests/unit/dsp_lowpass.cpp'],
                               kwargs  : unit_test_opts)
 
+dsp_interpolator_test = executable('dsp_interpolator_test',
+                                   sources : unit_test_src + ['tests/unit/dsp_interpolator.cpp'],
+                                   kwargs  : unit_test_opts)
+
 dsp_dcblock_test = executable('dsp_dcblock_test',
                               sources : unit_test_src + ['tests/unit/dsp_dcblock.cpp'],
                               kwargs  : unit_test_opts)
@@ -1398,6 +1402,7 @@ test('C62 Calibration Test', c62_calib_test)
 test('BK4819 Driver Test', bk4819_test)
 test('DSP Oversampling Test', dsp_oversampling_test)
 test('DSP Low Pass Decimator Test', dsp_lowpass_test)
+test('DSP Low Pass Interpolator Test', dsp_interpolator_test)
 test('DSP DC Block Test',    dsp_dcblock_test)
 test('GFX Text Test',        gfx_text_test)
 test('Radio Band Detection Test', radio_band_test)
