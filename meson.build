@@ -1262,6 +1262,10 @@ gfx_text_test = executable('gfx_text_test',
                             sources : unit_test_src + ['tests/unit/gfx_text.cpp'],
                             kwargs  : unit_test_opts)
 
+radio_band_test = executable('radio_band_test',
+                             sources : unit_test_src + ['tests/unit/radio_band.cpp'],
+                             kwargs  : unit_test_opts)
+
 slevel_test = executable('slevel_test',
                          sources : unit_test_src + ['tests/unit/slevel.cpp'],
                          kwargs  : unit_test_opts)
@@ -1355,6 +1359,7 @@ test('DSP Oversampling Test', dsp_oversampling_test)
 test('DSP Low Pass Decimator Test', dsp_lowpass_test)
 test('DSP DC Block Test',    dsp_dcblock_test)
 test('GFX Text Test',        gfx_text_test)
+test('Radio Band Detection Test', radio_band_test)
 test('S-Level Test', slevel_test)
 test('Audio Codec Test',     audio_codec_test)
 test('M17 Baseband Replay Test', m17_replay_test, timeout : 120) # ~40 s in CI with coverage
