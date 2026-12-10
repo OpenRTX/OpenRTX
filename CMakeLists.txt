@@ -115,6 +115,7 @@ target_sources(app
     openrtx/src/core/messages.c
     openrtx/src/core/data_slicer.c
     openrtx/src/core/settings.c
+    openrtx/src/core/spi_device.c
     openrtx/src/core/vfo.c
     openrtx/src/rtx/rtx.cpp
     openrtx/src/rtx/OpMode_FM.cpp
