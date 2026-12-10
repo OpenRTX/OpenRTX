@@ -85,6 +85,18 @@ public:
     }
 
     /**
+     * Check whether the payload of the last stream frame was accepted. A
+     * rejected payload leaves getStreamFrame() returning the previous frame,
+     * or a cleared one if none was accepted since the last reset().
+     *
+     * @return true if the last stream frame was decoded and accepted.
+     */
+    bool streamFrameValid() const
+    {
+        return streamValid;
+    }
+
+    /**
      * Get the latest packet data frame decoded.
      *
      * @return a reference to the latest packet data frame decoded.
@@ -163,6 +175,7 @@ private:
     LinkSetupFrame lsf;         ///< Latest LSF received.
     LinkSetupFrame lsfFromLich; ///< LSF assembled from LICH segments.
     StreamFrame streamFrame;    ///< Latest stream dat frame received.
+    bool streamValid;           ///< Last stream frame payload accepted.
     PacketFrame packetFrame;    ///< Latest packet data frame received.
     SoftViterbi viterbi;        ///< Soft-decision Viterbi decoder.
 };

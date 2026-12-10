@@ -189,6 +189,40 @@ TEST_CASE("Soft decoder rejects a stream payload decoded from noise",
     }
 }
 
+TEST_CASE("Decoder reports whether the last stream payload was accepted",
+          "[m17][decoder][soft]")
+{
+    std::mt19937 rng(11);
+    FrameDecoder dec;
+    payload_t payload;
+    softFrame_t good;
+    makeNoisyStreamFrame(rng, 0.0, dec, payload, good);
+    REQUIRE(dec.streamFrameValid() == false);
+
+    // First stream frame of the transmission undecodable: the frame read back
+    // is the cleared one, and is reported as not accepted
+    softFrame_t bad = good;
+    for (size_t i = 2 * SYNCWORD_SYMBOLS; i < bad.size(); i++)
+        bad[i] = static_cast<uint16_t>(rng());
+    REQUIRE(dec.decodeFrame(bad) == FrameType::STREAM);
+    REQUIRE(dec.streamFrameValid() == false);
+
+    REQUIRE(dec.decodeFrame(good) == FrameType::STREAM);
+    REQUIRE(dec.streamFrameValid() == true);
+    REQUIRE(memcmp(dec.getStreamFrame().data(), payload.data(), payload.size())
+            == 0);
+
+    // A later rejected frame keeps the previous payload, not accepted
+    REQUIRE(dec.decodeFrame(bad) == FrameType::STREAM);
+    REQUIRE(dec.streamFrameValid() == false);
+    REQUIRE(memcmp(dec.getStreamFrame().data(), payload.data(), payload.size())
+            == 0);
+
+    dec.decodeFrame(good);
+    dec.reset();
+    REQUIRE(dec.streamFrameValid() == false);
+}
+
 TEST_CASE("Clean symbols slice to fully confident soft bits and decode",
           "[m17][decoder][soft]")
 {
