@@ -304,10 +304,14 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
                 bool callMatch = (Callsign(status->source_address) == dst)
                               || dst.isSpecial();
 
-                // Open audio path only for stream frames with matching CAN/callsign
+                // Open audio path only for stream frames with matching
+                // CAN/callsign, and only on one whose payload was decoded: a
+                // rejected frame repeats the previous one, and before the
+                // first accepted frame there is none to repeat.
                 uint8_t pthSts = audioPath_getStatus(rxAudioPath);
                 if ((pthSts == PATH_CLOSED) && (canMatch == true)
-                    && (callMatch == true) && (type == FrameType::STREAM)) {
+                    && (callMatch == true) && (type == FrameType::STREAM)
+                    && decoder.streamFrameValid()) {
                     rxAudioPath = audioPath_request(SOURCE_MCU, SINK_SPK,
                                                     PRIO_RX);
                     pthSts = audioPath_getStatus(rxAudioPath);

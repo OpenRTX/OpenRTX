@@ -15,7 +15,7 @@
 
 using namespace M17;
 
-FrameDecoder::FrameDecoder()
+FrameDecoder::FrameDecoder() : streamValid(false)
 {
 }
 
@@ -29,6 +29,7 @@ void FrameDecoder::reset()
     lsf.clear();
     lsfFromLich.clear();
     streamFrame.clear();
+    streamValid = false;
     packetFrame.clear();
 }
 
@@ -214,7 +215,8 @@ void FrameDecoder::decodeStream(const softFrame_t &soft)
     }
 
     // A rejected payload is not copied, so the previous stream frame is kept.
-    if (errors < MAX_STREAM_BIT_ERRORS)
+    streamValid = (errors < MAX_STREAM_BIT_ERRORS);
+    if (streamValid)
         streamFrame = decoded;
 }
 
