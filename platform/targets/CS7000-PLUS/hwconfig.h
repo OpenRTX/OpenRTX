@@ -31,11 +31,11 @@ enum AdcChannels {
 };
 
 extern const struct Adc adc1;
-extern const struct spiCustomDevice spiSr;
-extern const struct spiCustomDevice det_spi;
-extern const struct spiCustomDevice pll_spi;
-extern const struct spiDevice flash_spi;
-extern const struct spiDevice c6000_spi;
+extern const struct spiBusCustom spiSr;
+extern const struct spiBusCustom det_spi;
+extern const struct spiBusCustom pll_spi;
+extern const struct spiBus flash_spi;
+extern const struct spiBus c6000_spi;
 extern const struct gpioDev extGpio;
 extern const struct ak2365a detector;
 extern const struct sky73210 pll;

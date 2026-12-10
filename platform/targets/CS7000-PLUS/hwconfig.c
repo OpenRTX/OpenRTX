@@ -65,7 +65,7 @@ static const struct spiConfig spiDetCfg =
     .mosi      = { DET_DAT },
     .miso      = { DET_DAT },
     .clkPeriod = SCK_PERIOD_FROM_FREQ(1000000),
-    .flags     = SPI_HALF_DUPLEX
+    .flags     = SPI_FLAG_HALF_DUPLEX
 };
 
 static const struct spiConfig spiPllCfg =
@@ -74,31 +74,31 @@ static const struct spiConfig spiPllCfg =
     .mosi      = { PLL_DAT },
     .miso      = { PLL_DAT },
     .clkPeriod = SCK_PERIOD_FROM_FREQ(1000000),
-    .flags     = SPI_HALF_DUPLEX
+    .flags     = SPI_FLAG_HALF_DUPLEX
 };
 
 static const struct gpioPin shiftRegStrobe = { GPIOEXT_STR };
 static pthread_mutex_t adc1Mutex;
 static pthread_mutex_t c6000_mutex;
 
-SPI_CUSTOM_DEVICE_DEFINE(spiSr, spiSr_func, NULL, NULL)
-SPI_BITBANG_DEVICE_DEFINE(det_spi, spiDetCfg, NULL)
-SPI_BITBANG_DEVICE_DEFINE(pll_spi, spiPllCfg, NULL)
-SPI_STM32_DEVICE_DEFINE(flash_spi, SPI4, NULL)
-SPI_STM32_DEVICE_DEFINE(c6000_spi, SPI2, &c6000_mutex)
-GPIO_SHIFTREG_DEVICE_DEFINE(extGpio, (const struct spiDevice *) &spiSr, shiftRegStrobe, 24)
+CUSTOM_SPI_BUS_DEFINE(spiSr, spiSr_func, NULL, NULL);
+BITBANG_SPI_BUS_DEFINE(det_spi, spiDetCfg, NULL);
+BITBANG_SPI_BUS_DEFINE(pll_spi, spiPllCfg, NULL);
+STM32_SPI_BUS_DEFINE(flash_spi, SPI4, NULL);
+STM32_SPI_BUS_DEFINE(c6000_spi, SPI2, &c6000_mutex);
+GPIO_SHIFTREG_DEVICE_DEFINE(extGpio, (const struct spiBus *) &spiSr, shiftRegStrobe, 24)
 ADC_STM32_DEVICE_DEFINE(adc1, ADC1, &adc1Mutex, ADC_COUNTS_TO_UV(3300000, 16))
 
 const struct ak2365a detector =
 {
-    .spi = (const struct spiDevice *) &det_spi,
+    .spi = (const struct spiBus *) &det_spi,
     .cs  = { DET_CS  },
     .res = { DET_RST }
 };
 
 const struct sky73210 pll =
 {
-    .spi    = (const struct spiDevice *) &pll_spi,
+    .spi    = (const struct spiBus *) &pll_spi,
     .cs     = { PLL_CS },
     .refClk = 16800000
 };

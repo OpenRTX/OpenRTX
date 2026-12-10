@@ -18,141 +18,188 @@ extern "C" {
 /**
  * Enumeration type for SPI configuration flags
  */
-enum SPIFlags
-{
-    SPI_FLAG_CPOL   = 1,  ///< Clock line is high when idle.
-    SPI_FLAG_CPHA   = 2,  ///< Data lines are sampled on clock falling edge.
-    SPI_LSB_FIRST   = 4,  ///< Transfer data LSB first.
-    SPI_HALF_DUPLEX = 8   ///< Half-duplex data transfer mode, on a single data line
+enum spiFlags {
+    SPI_FLAG_CPOL = 1,        ///< Clock line is high when idle.
+    SPI_FLAG_CPHA = 2,        ///< Data sampled on the second clock edge.
+    SPI_FLAG_LSB_FIRST = 4,   ///< Transfer data LSB first.
+    SPI_FLAG_HALF_DUPLEX = 8, ///< Half-duplex data transfer mode
 };
 
-struct spiDevice;
+struct spiBus;
 
 /**
- * Transfer data on the SPI bus.
- *
- * @param dev: SPI device handle.
- * @param txBuf: pointer to TX buffer, can be NULL.
- * @param rxBuf: pointer to RX buffer, can be NULL.
- * @param size: number of bytes to transfer.
- * @return zero on success, a negative error code otherwise.
+ * SPI bus access API
  */
-typedef int (*spi_transfer_impl)(const struct spiDevice *dev, const void *txBuf,
-                                 void *rxBuf, const size_t size);
+struct spiOps {
+    /**
+     * Transfer data on the SPI bus.
+     *
+     * @param bus: SPI device handle.
+     * @param txBuf: pointer to TX buffer, can be NULL.
+     * @param rxBuf: pointer to RX buffer, can be NULL.
+     * @param size: number of bytes to transfer.
+     * @return zero on success, a negative error code otherwise.
+     */
+    int (*transfer)(const struct spiBus *bus, const void *txBuf, void *rxBuf,
+                    const size_t size);
 
-/**
- * SPI peripheral descriptor.
- */
-struct spiDevice
-{
-    spi_transfer_impl transfer; ///< Device-specific implementation of the SPI transfer function
-    const void        *priv;    ///< Pointer to device driver private data
-    pthread_mutex_t   *mutex;   ///< Pointer to mutex for exclusive access
+    /**
+     * Transmit data on the SPI bus.
+     *
+     * @param bus: SPI device handle.
+     * @param txBuf: pointer to TX buffer.
+     * @param size: number of bytes to transfer.
+     * @return zero on success, a negative error code otherwise.
+     */
+    int (*send)(const struct spiBus *bus, const void *txBuf, const size_t size);
+
+    /**
+     * Receive data from the SPI bus.
+     *
+     * @param bus: SPI device handle.
+     * @param rxBuf: pointer to RX buffer.
+     * @param size: number of bytes to transfer.
+     * @return zero on success, a negative error code otherwise.
+     */
+    int (*receive)(const struct spiBus *bus, void *rxBuf, const size_t size);
 };
 
 /**
- * Perform basic initialization of a generic SPI device.
- *
- * @param dev: pointer to peripheral descriptor.
+ * SPI bus descriptor.
  */
-static inline void spi_init(const struct spiDevice *dev)
-{
-    if(dev->mutex != NULL)
-        pthread_mutex_init(dev->mutex, NULL);
-}
+struct spiBus {
+    const void *priv;         ///< Pointer to device driver private data
+    const struct spiOps *ops; ///< Bus access functions
+    pthread_mutex_t *mutex; ///< Pointer to mutex for exclusive access, or NULL
+};
 
 /**
- * Perform basic initialization of a generic SPI device.
+ *  Instantiate a SPI bus.
  *
- * @param dev: pointer to peripheral descriptor.
+ * @param name: bus name.
+ * @param _ops: pointer to bus access API.
+ * @param _priv: pointer to driver private data.
+ * @param _mutex: pointer to mutex, or NULL.
  */
-static inline void spi_terminate(const struct spiDevice *dev)
-{
-    if(dev->mutex != NULL)
-        pthread_mutex_destroy(dev->mutex);
-}
+#define SPI_BUS_DEFINE(name, _ops, _priv, _mutex) \
+    const struct spiBus name = {                  \
+        .priv = _priv,                            \
+        .ops = _ops,                              \
+        .mutex = _mutex,                          \
+    }
 
 /**
- * Acquire exclusive ownership on an SPI peripheral.
+ * Perform basic initialization of a generic SPI bus, creating its mutex if
+ * present.
  *
- * @param dev: pointer to peripheral descriptor.
+ * @param bus: pointer to bus descriptor.
  * @return zero on success, a negative error code on failure.
  */
-static inline int spi_acquire(const struct spiDevice *dev)
+static inline int spiBus_init(const struct spiBus *bus)
 {
-    if(dev->mutex == NULL)
+    if (bus->mutex == NULL)
         return 0;
 
-    return pthread_mutex_lock(dev->mutex);
+    return -pthread_mutex_init(bus->mutex, NULL);
 }
 
 /**
- * Attempt to acquire exclusive ownership on an SPI peripheral.
+ * Perform basic termination of a generic SPI bus, destroying its mutex if
+ * present.
  *
- * @param dev: pointer to peripheral descriptor.
- * @return zero on success, a negative error code on failure.
+ * @param bus: pointer to bus descriptor.
  */
-static inline int spi_tryAcquire(const struct spiDevice *dev)
+static inline void spiBus_terminate(const struct spiBus *bus)
 {
-    if(dev->mutex == NULL)
-        return 0;
-
-    return pthread_mutex_trylock(dev->mutex);
+    if (bus->mutex != NULL)
+        pthread_mutex_destroy(bus->mutex);
 }
 
 /**
- * Release exclusive ownership on an SPI peripheral.
+ * Acquire exclusive ownership on an SPI bus.
  *
- * @param dev: pointer to peripheral descriptor.
+ * @param bus: pointer to bus descriptor.
  * @return zero on success, a negative error code on failure.
  */
-static inline int spi_release(const struct spiDevice *dev)
+static inline int spiBus_lock(const struct spiBus *bus)
 {
-    if(dev->mutex == NULL)
+    if (bus->mutex == NULL)
         return 0;
 
-    return pthread_mutex_unlock(dev->mutex);
+    return -pthread_mutex_lock(bus->mutex);
+}
+
+/**
+ * Attempt to acquire exclusive ownership on an SPI bus.
+ *
+ * @param bus: pointer to bus descriptor.
+ * @return zero on success, a negative error code on failure, -EBUSY if the bus
+ * is already locked.
+ */
+static inline int spiBus_tryLock(const struct spiBus *bus)
+{
+    if (bus->mutex == NULL)
+        return 0;
+
+    return -pthread_mutex_trylock(bus->mutex);
+}
+
+/**
+ * Release exclusive ownership on an SPI bus.
+ *
+ * @param bus: pointer to bus descriptor.
+ * @return zero on success, a negative error code on failure.
+ */
+static inline int spiBus_release(const struct spiBus *bus)
+{
+    if (bus->mutex == NULL)
+        return 0;
+
+    return -pthread_mutex_unlock(bus->mutex);
 }
 
 /**
  * Transfer data on the SPI bus. Only symmetric transfers (same TX and RX size)
  * are allowed!
  *
+ * @param bus: pointer to bus descriptor.
  * @param txBuf: pointer to TX buffer, can be NULL.
  * @param rxBuf: pointer to RX buffer, can be NULL.
  * @param size: number of bytes to transfer.
  * @return zero on success, a negative error code otherwise.
  */
-static inline int spi_transfer(const struct spiDevice *dev, const void *txBuf,
-                               void *rxBuf, const size_t size)
+static inline int spiBus_transfer(const struct spiBus *bus, const void *txBuf,
+                                  void *rxBuf, const size_t size)
 {
-    return dev->transfer(dev, txBuf, rxBuf, size);
+    return bus->ops->transfer(bus, txBuf, rxBuf, size);
 }
 
 /**
  * Send data on the SPI bus.
  *
+ * @param bus: pointer to bus descriptor.
  * @param txBuf: pointer to TX buffer.
  * @param txSize: number of bytes to send.
  * @return zero on success, a negative error code otherwise.
  */
-static inline int spi_send(const struct spiDevice *dev, const void *txBuf,
-                           const size_t txSize)
+static inline int spiBus_send(const struct spiBus *bus, const void *txBuf,
+                              const size_t txSize)
 {
-    return dev->transfer(dev, txBuf, NULL, txSize);
+    return bus->ops->send(bus, txBuf, txSize);
 }
 
 /**
  * Receive data from the SPI bus.
  *
+ * @param bus: pointer to bus descriptor.
  * @param rxBuf: pointer to RX buffer.
  * @param rxSize: number of bytes to receive.
  * @return zero on success, a negative error code otherwise.
  */
-static inline int spi_receive(const struct spiDevice *dev, void *rxBuf,
-                              const size_t rxSize)
+static inline int spiBus_receive(const struct spiBus *bus, void *rxBuf,
+                                 const size_t rxSize)
 {
-    return dev->transfer(dev, NULL, rxBuf, rxSize);
+    return bus->ops->receive(bus, rxBuf, rxSize);
 }
 
 #ifdef __cplusplus

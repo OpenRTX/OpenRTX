@@ -111,10 +111,10 @@ void HR_Cx000< C6000_SpiOpModes >::setModLimit(const FmConfig cfg)
              wide ? FM_LIMIT_25 : FM_LIMIT_12P5);
 }
 
-ScopedChipSelect::ScopedChipSelect(const struct spiDevice *spi,
+ScopedChipSelect::ScopedChipSelect(const struct spiBus *spi,
                                    const struct gpioPin& cs) : spi(spi), cs(cs)
 {
-    spi_acquire(spi);
+    spiBus_lock(spi);
     gpioPin_clear(&cs);
 }
 
@@ -126,7 +126,7 @@ ScopedChipSelect::~ScopedChipSelect()
     delayUs(2);
     gpioPin_set(&cs);
     delayUs(2);
-    spi_release(spi);
+    spiBus_release(spi);
 }
 
 FmConfig operator |(FmConfig lhs, FmConfig rhs)
