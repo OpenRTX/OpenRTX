@@ -14,42 +14,42 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/sys_io.h>
-#include "core/dsp.h"
 #include "csk6_codec.h"
 #include "AudioSystem.h"
 #include "AudioTrack.h"
 #include "AudioRecord.h"
 
-/* One worker services the DSP's 48 kHz stereo transport, on the codec
- * channels the board configuration gives the microphone/speaker and the radio:
- *   capture: microphone, radio -> application buffers or FM queues
+/* One worker services the DSP streams, on the codec channels the board
+ * configuration gives the microphone/speaker and the radio:
+ *   capture: microphone or radio -> application buffer or FM queues
  *   playback: application buffers or FM queues -> speaker, radio
- * Application rates use sample selection/repetition; 8 kHz inputs are
- * low-pass filtered first, so the mic's highs don't alias into the voice band,
- * and 8 kHz outputs are interpolated, so no images of the voice reach the
- * speaker.
+ * The codec runs at 48 kHz stereo. The DSP filters and resamples each stream
+ * to or from the rate it is opened at, one codec channel per stream: one
+ * record, from the channel an attached input or an FM route needs, and one
+ * track per output channel. Each is opened when something needs it and
+ * reopened when its rate changes. Application streams run at their own rate,
+ * FM routes at 48 kHz.
  * Streams are circular and run continuously; callers process the idle half
  * between boundary notifications. FM routes have no application buffer and use
  * queues. The worker sleeps while nothing is captured or played.
  */
 LOG_MODULE_REGISTER(csk6_codec, LOG_LEVEL_INF);
 
+/* Codec rate: FM routes and beeps without a stream run at it */
 #define DSP_SAMPLE_RATE 48000
-/* Stereo transport channels. Endpoints are indexed by the AudioSource and
- * AudioSink values, each mapped to a codec channel by the board. */
+/* Codec channels. Endpoints are indexed by the AudioSource and AudioSink
+ * values, each mapped to a codec channel by the board. */
 #define CODEC_CHANNELS 2
 BUILD_ASSERT(((int)SOURCE_MIC == (int)SINK_SPK)
                  && ((int)SOURCE_RTX == (int)SINK_RTX)
                  && (SOURCE_MCU == CODEC_CHANNELS)
                  && (SINK_MCU == CODEC_CHANNELS),
              "Endpoints must match the audio source and sink values");
-#define CAPTURE_FRAME_MS 10
-#define CAPTURE_FRAME_SAMPLES \
-    (DSP_SAMPLE_RATE * CAPTURE_FRAME_MS / MSEC_PER_SEC)
+/* The DSP moves 10 ms frames at every rate */
+#define DSP_FRAME_MS 10
 /* Capture polling period: half a frame, each wake taking every frame ready.
  * Playback wakes the worker at its own deadlines. */
-#define CAPTURE_POLL_MS (CAPTURE_FRAME_MS / 2)
-#define RECORD_CHANNELS (CHANNEL_IN_LEFT | CHANNEL_IN_RIGHT)
+#define CAPTURE_POLL_MS (DSP_FRAME_MS / 2)
 /* Longest key=value string sent to the DSP */
 #define DSP_PARAM_LEN 128
 /*
@@ -119,31 +119,28 @@ struct endpoint {
     size_t channel;        ///< Codec channel: SINK_* or SOURCE_* value
     uint32_t boundaries;   ///< Completed halves
     uint32_t observed;     ///< Last boundary acknowledged by sync()
-    uint32_t divisor;      ///< 48 kHz samples per application sample
     int32_t error;         ///< Error that stopped the stream, or 0
     bool input;            ///< Capture endpoint
     bool busy;             ///< A sync/stop callback is waiting on it
     bool stop;             ///< Finish the current output block, then drain
 };
 
-struct inputState {
-    struct endpoint endpoint;        ///< Stream state
-    struct lowPassDecimator lowPass; ///< Anti-alias filter
-    uint32_t phase;                  ///< 48 kHz samples since the last one kept
-    bool filtered;                   ///< Decimated through lowPass
-};
-
 struct outputState {
-    int64_t deadline;                  ///< Drain end, 0 until estimated
-    struct endpoint endpoint;          ///< Stream state
-    struct sampleQueue fmQueue;        ///< FM passthrough samples
-    struct lowPassInterpolator interp; ///< Anti-imaging filter
-    uint32_t phase;                    ///< Repeats of the current sample played
-    bool draining;                     ///< Last block sent, waiting for the DAC
-    bool filtered;                     ///< Interpolated through interp
+    int64_t deadline;           ///< Drain end, 0 until estimated
+    struct endpoint endpoint;   ///< Stream state
+    struct sampleQueue fmQueue; ///< FM passthrough samples
+    bool draining;              ///< Last block sent, waiting for the DAC
 };
 
-static struct inputState inputs[CODEC_CHANNELS]
+/* A DSP playback stream, one per output channel. Worker only. */
+struct dspTrack {
+    AudioTrack track;  ///< Vendor object, valid while rate is not 0
+    uint32_t rate;     ///< Rate it is open at, 0 when closed
+    int64_t deadline;  ///< Next frame due
+    uint32_t fraction; ///< Fractional milliseconds carried by the pacing
+};
+
+static struct endpoint inputs[CODEC_CHANNELS]
     __attribute__((section(".psram_section")));
 static struct outputState outputs[CODEC_CHANNELS]
     __attribute__((section(".psram_section")));
@@ -165,15 +162,12 @@ static const struct csk6codecCfg *codecCfg;
 static void (*beepDoneCb)(void);
 /* Codec channel of each endpoint, by AudioSource and AudioSink value */
 static uint8_t codecChannel[CODEC_CHANNELS];
-/* Only openDsp(), from csk6codec_init(), and then the worker access vendor
- * objects and actual device state. */
+/* Only the worker accesses vendor objects and actual device state. */
 static AudioRecord record;
-static AudioTrack playbackTrack;
-static bool captureRunning;
+static int recordSource = NO_SOURCE; ///< Source the record is open for
+static uint32_t recordRate;          ///< Its rate, while open
 static uint16_t micPeak;
-static bool playbackRunning;
-static int64_t playbackDeadline;
-static uint32_t playbackFraction;
+static struct dspTrack tracks[CODEC_CHANNELS];
 static struct k_thread worker;
 static K_THREAD_STACK_DEFINE(workerStack, WORKER_STACK_SIZE);
 /*
@@ -191,8 +185,8 @@ static const int16_t beepTable[BEEP_QUARTER + 1] = {
     5854, 5885, 5912, 5935, 5955, 5971, 5984, 5993, 5998, 6000,
 };
 
-/* Beep: phase step per 48 kHz sample, a cycle being 2^32, 0 when off */
-static uint32_t beepStep;
+/* Beep: tone frequency, 0 when off, and its phase, a cycle being 2^32 */
+static uint16_t beepFreq;
 static uint32_t beepPhase;
 /* A stopped beep still in the DSP FIFO: playback runs until the deadline */
 static bool beepDraining;
@@ -224,11 +218,9 @@ static void queueDrop(struct sampleQueue *q, size_t count)
  *
  * @param q: queue.
  * @param src: first sample.
- * @param stride: distance between samples, in samples.
  * @param count: samples to append, at most QUEUE_SAMPLES.
  */
-static void queueWrite(struct sampleQueue *q, const int16_t *src, size_t stride,
-                       size_t count)
+static void queueWrite(struct sampleQueue *q, const int16_t *src, size_t count)
 {
     size_t space = QUEUE_SAMPLES - q->count;
     if (count > space)
@@ -237,10 +229,8 @@ static void queueWrite(struct sampleQueue *q, const int16_t *src, size_t stride,
     size_t tail = (q->head + q->count) % QUEUE_SAMPLES;
     while (count > 0) {
         size_t run = MIN(count, QUEUE_SAMPLES - tail);
-        for (size_t i = 0; i < run; i++)
-            q->samples[tail + i] = src[i * stride];
-
-        src += run * stride;
+        memcpy(&q->samples[tail], src, run * sizeof(*src));
+        src += run;
         count -= run;
         q->count += run;
         tail = 0;
@@ -252,20 +242,17 @@ static void queueWrite(struct sampleQueue *q, const int16_t *src, size_t stride,
  *
  * @param q: queue.
  * @param dst: first sample to write.
- * @param stride: distance between samples, in samples.
  * @param count: samples wanted.
  * @return the samples written, fewer than count if the queue ran empty.
  */
-static size_t queueRead(struct sampleQueue *q, int16_t *dst, size_t stride,
-                        size_t count)
+static size_t queueRead(struct sampleQueue *q, int16_t *dst, size_t count)
 {
     const size_t total = MIN(count, q->count);
     size_t done = 0;
 
     while (done < total) {
         size_t run = MIN(total - done, QUEUE_SAMPLES - q->head);
-        for (size_t i = 0; i < run; i++)
-            dst[(done + i) * stride] = q->samples[q->head + i];
+        memcpy(&dst[done], &q->samples[q->head], run * sizeof(*dst));
 
         queueDrop(q, run);
         done += run;
@@ -317,11 +304,6 @@ static void detach(struct endpoint *ep)
 {
     failStream(ep, -ECANCELED);
     ep->ctx = NULL;
-
-    if (ep->input)
-        dsp_lowPassTerminate(&inputs[ep->channel].lowPass);
-    else
-        dsp_lowPassInterpolatorTerminate(&outputs[ep->channel].interp);
 }
 
 /**
@@ -358,17 +340,6 @@ static bool waitForChange(int64_t deadline)
 
     k_condvar_wait(&changed, &audioMutex, K_MSEC(remaining));
     return true;
-}
-
-/**
- * Check whether an output channel has something to play.
- */
-static bool outputEnabled(size_t channel)
-{
-    if (outputSource[channel] == SOURCE_MCU)
-        return (outputs[channel].endpoint.ctx != NULL)
-            && (outputs[channel].endpoint.error == 0);
-    return outputSource[channel] != NO_SOURCE;
 }
 
 /**
@@ -458,34 +429,28 @@ static int configureDacGain(const struct csk6codecCfg *cfg)
 }
 
 /**
- * Set the fixed 48 kHz hardware rate and the capture channels, before the
- * streams are opened.
- *
- * @return 0 on success.
+ * Samples per channel in a DSP frame at a rate.
  */
-static int configureSampleFormat(void)
+static size_t frameSamples(uint32_t rate)
 {
-    char kv[DSP_PARAM_LEN];
-    snprintf(kv, sizeof(kv), "samplingRate=%u;channels=%u",
-             (unsigned int)DSP_SAMPLE_RATE, (unsigned int)RECORD_CHANNELS);
-    return setDspParam(kv);
+    return rate * DSP_FRAME_MS / MSEC_PER_SEC;
 }
 
 /**
- * Check the capture stream layout, which the SDK's openRecord can change,
- * against what captureFrame() expects.
+ * Check the capture stream layout, which the DSP sets as it opens the record,
+ * against what captureFrame() expects: one channel at the rate asked for.
  *
  * @param rec: capture stream.
+ * @param rate: rate it was opened at.
  * @return 0 if it matches.
  */
-static int checkRecordLayout(const AudioRecord *rec)
+static int checkRecordLayout(const AudioRecord *rec, uint32_t rate)
 {
     struct ICStreamShare *share = refreshStreamLayout(rec->mICStream);
     if ((share->sampleCountPerFrame != rec->mCblk->frameCount)
-        || (share->channelCount != rec->mCblk->channels)
-        || (share->sampleCountPerFrame <= 0)
-        || (share->sampleCountPerFrame > QUEUE_SAMPLES)
-        || (share->channelCount < CODEC_CHANNELS)) {
+        || (share->sampleCountPerFrame != (int)frameSamples(rate))
+        || (share->channelCount != 1) || (rec->mCblk->channels != 1)
+        || (share->cellSize != sizeof(int16_t))) {
         LOG_ERR("DSP capture layout mismatch: frames=%d/%d channels=%d/%d",
                 (int)share->sampleCountPerFrame, (int)rec->mCblk->frameCount,
                 (int)share->channelCount, (int)rec->mCblk->channels);
@@ -495,8 +460,8 @@ static int checkRecordLayout(const AudioRecord *rec)
 }
 
 /**
- * Check that the playback stream is interleaved 16-bit stereo, as
- * playFrame() writes it.
+ * Check that a playback stream is one 16-bit channel, as playFrame() writes
+ * it.
  *
  * @param track: playback stream.
  * @return 0 if it is.
@@ -504,10 +469,9 @@ static int checkRecordLayout(const AudioRecord *rec)
 static int checkPlaybackLayout(const AudioTrack *track)
 {
     struct ICStreamShare *share = refreshStreamLayout(track->mICStream);
-    if ((track->mCblk->channels != CODEC_CHANNELS)
-        || (track->mCblk->frameSize != CODEC_CHANNELS * sizeof(int16_t))
-        || (share->channelCount != CODEC_CHANNELS)
-        || (share->cellSize != sizeof(int16_t))
+    if ((track->mCblk->channels != 1)
+        || (track->mCblk->frameSize != sizeof(int16_t))
+        || (share->channelCount != 1) || (share->cellSize != sizeof(int16_t))
         || (share->sampleCountPerFrame <= 0)) {
         LOG_ERR("DSP playback layout mismatch: channels=%d frameSize=%d "
                 "shared channels=%d cellSize=%d",
@@ -519,16 +483,12 @@ static int checkPlaybackLayout(const AudioTrack *track)
 }
 
 /**
- * Set the codec gains and open the 48 kHz capture and playback streams.
- * Called by csk6codec_init(); on failure, closes whatever it opened.
+ * Set the codec gains. The streams are opened later, by the worker.
  *
  * @param cfg: codec configuration.
- * @param rec: capture stream to open.
- * @param track: playback stream to open.
  * @return 0 on success.
  */
-static int openDsp(const struct csk6codecCfg *cfg, AudioRecord *rec,
-                   AudioTrack *track)
+static int configureDsp(const struct csk6codecCfg *cfg)
 {
     int ret = configureAdcGain(cfg);
     if (ret != 0) {
@@ -536,113 +496,192 @@ static int openDsp(const struct csk6codecCfg *cfg, AudioRecord *rec,
         return ret;
     }
 
-    ret = configureSampleFormat();
-    if (ret != 0) {
-        LOG_ERR("Setting the 48 kHz sample format failed: %d", ret);
-        return ret;
-    }
-
-    ret = AudioRecord_ctor(rec, DSP_INPUT_SOURCE_DEFAULT, DSP_SAMPLE_RATE,
-                           PCM_16_BIT, RECORD_CHANNELS, CAPTURE_FRAME_SAMPLES,
-                           NULL);
-    if (ret != 0) {
-        LOG_ERR("Opening the 48 kHz capture stream failed: %d", ret);
-        return ret;
-    }
-
-    ret = checkRecordLayout(rec);
-    if (ret != 0)
-        goto closeRecord;
-
-    ret = AudioTrack_ctor(track, DSP_SAMPLE_RATE, PCM_16_BIT,
-                          CHANNEL_OUT_STEREO, DSP_TRACK_FRAMES_DEFAULT, NULL);
-    if (ret != 0) {
-        LOG_ERR("Opening the 48 kHz playback stream failed: %d", ret);
-        goto closeRecord;
-    }
-
-    ret = checkPlaybackLayout(track);
-    if (ret != 0)
-        goto closePlayback;
-
     ret = configureDacGain(cfg);
-    if (ret != 0) {
+    if (ret != 0)
         LOG_ERR("Setting the DAC gains failed: %d", ret);
-        goto closePlayback;
-    }
-
-    return 0;
-
-closePlayback:
-    AudioTrack_dtor(track);
-closeRecord:
-    AudioRecord_dtor(rec);
     return ret;
 }
 
 /**
- * Start or stop the DSP capture stream. Worker only.
- *
- * @param rec: capture stream.
- * @param enable: true to start it.
+ * Fail the application stream attached to an endpoint, if any.
  */
-static void setCapture(AudioRecord *rec, bool enable)
+static void failAttached(struct endpoint *ep, int error)
 {
-    if (enable == captureRunning)
-        return;
-
-    if (enable) {
-        AudioRecord_start(rec);
-        if (codecCfg->bypassHpf2)
-            disableAdcHpf2();
-    } else {
-        AudioRecord_stop(rec);
-        micPeak = 0;
-    }
-    captureRunning = enable;
+    if (ep->ctx != NULL)
+        failStream(ep, error);
 }
 
 /**
- * Start or stop the DSP playback stream. Worker only.
- *
- * @param track: playback stream.
- * @param enable: true to start it.
+ * Close the record, if open. Worker only.
  */
-static void setPlayback(AudioTrack *track, bool enable)
+static void closeRecord(void)
 {
-    if (enable == playbackRunning)
+    if (recordSource == NO_SOURCE)
         return;
 
-    if (enable) {
-        AudioTrack_start(track);
-        playbackDeadline = k_uptime_get();
-        playbackFraction = 0;
-    } else {
-        AudioTrack_stop(track);
-        AudioTrack_flush(track);
-    }
-    playbackRunning = enable;
+    AudioRecord_dtor(&record);
+    recordSource = NO_SOURCE;
+    micPeak = 0;
 }
 
 /**
- * Start or stop capture and playback to match the routes and attached
- * streams. Worker only.
+ * Open the record for a source at a rate, closing it first if it is open in
+ * another way, and start it. Worker only.
  *
- * @param rec: capture stream.
- * @param track: playback stream.
+ * @param source: SOURCE_MIC, SOURCE_RTX or NO_SOURCE to close it.
+ * @param rate: rate, for a source.
  */
-static void applyRoutes(AudioRecord *rec, AudioTrack *track)
+static void setRecord(int source, uint32_t rate)
 {
-    bool capture = false;
-    bool playback = (beepStep != 0) || beepDraining;
+    if ((source == recordSource)
+        && ((source == NO_SOURCE) || (rate == recordRate)))
+        return;
+
+    closeRecord();
+    if (source == NO_SOURCE)
+        return;
+
+    const uint32_t mask = codecChannel[source] == 0 ? CHANNEL_IN_LEFT :
+                                                      CHANNEL_IN_RIGHT;
+    int ret = AudioRecord_ctor(&record, DSP_INPUT_SOURCE_DEFAULT, rate,
+                               PCM_16_BIT, mask, frameSamples(rate), NULL);
+    if (ret == 0) {
+        ret = checkRecordLayout(&record, rate);
+        if (ret != 0)
+            AudioRecord_dtor(&record);
+    }
+    if (ret != 0) {
+        LOG_ERR("Opening the %u Hz capture stream failed: %d",
+                (unsigned int)rate, ret);
+        failAttached(&inputs[source], -EIO);
+        return;
+    }
+
+    AudioRecord_start(&record);
+    if (codecCfg->bypassHpf2)
+        disableAdcHpf2();
+    recordSource = source;
+    recordRate = rate;
+}
+
+/**
+ * Close an output channel's track, if open. Worker only.
+ */
+static void closeTrack(size_t sink)
+{
+    struct dspTrack *t = &tracks[sink];
+    if (t->rate == 0)
+        return;
+
+    AudioTrack_dtor(&t->track);
+    t->rate = 0;
+}
+
+/**
+ * Open an output channel's track at a rate, closing it first if it is open at
+ * another rate, and start it. Worker only.
+ *
+ * @param sink: SINK_SPK or SINK_RTX.
+ * @param rate: rate, 0 to close it.
+ */
+static void setTrack(size_t sink, uint32_t rate)
+{
+    struct dspTrack *t = &tracks[sink];
+    if (rate == t->rate)
+        return;
+
+    closeTrack(sink);
+    if (rate == 0)
+        return;
+
+    const uint32_t mask = codecChannel[sink] == 0 ? CHANNEL_OUT_FRONT_LEFT :
+                                                    CHANNEL_OUT_FRONT_RIGHT;
+    int ret = AudioTrack_ctor(&t->track, rate, PCM_16_BIT, mask,
+                              DSP_TRACK_FRAMES_DEFAULT, NULL);
+    if (ret == 0) {
+        ret = checkPlaybackLayout(&t->track);
+        if (ret != 0)
+            AudioTrack_dtor(&t->track);
+    }
+    if (ret != 0) {
+        LOG_ERR("Opening the %u Hz playback stream failed: %d",
+                (unsigned int)rate, ret);
+        failAttached(&outputs[sink].endpoint, -EIO);
+        return;
+    }
+
+    AudioTrack_start(&t->track);
+    t->rate = rate;
+    t->deadline = k_uptime_get();
+    t->fraction = 0;
+}
+
+/**
+ * Rate an input source is needed at: its application stream's, or 48 kHz for
+ * an FM route from it; 0 if nothing needs it.
+ */
+static uint32_t inputRate(size_t source)
+{
+    if (endpointActive(&inputs[source]))
+        return inputs[source].ctx->sampleRate;
+
+    for (size_t sink = 0; sink < CODEC_CHANNELS; sink++) {
+        if (outputSource[sink] == (int)source)
+            return DSP_SAMPLE_RATE;
+    }
+    return 0;
+}
+
+/**
+ * Rate an output channel is needed at: its application stream's, 48 kHz for
+ * an FM route, or for a beep alone the rate the speaker is open at (48 kHz if
+ * closed); 0 if nothing needs it.
+ */
+static uint32_t outputRate(size_t sink)
+{
+    const struct outputState *out = &outputs[sink];
+
+    if (outputSource[sink] == SOURCE_MCU) {
+        if (endpointActive(&out->endpoint))
+            return out->endpoint.ctx->sampleRate;
+    } else if (outputSource[sink] != NO_SOURCE) {
+        return DSP_SAMPLE_RATE;
+    }
+
+    if ((sink == SINK_SPK) && ((beepFreq != 0) || beepDraining))
+        return tracks[sink].rate != 0 ? tracks[sink].rate : DSP_SAMPLE_RATE;
+    return 0;
+}
+
+/**
+ * Open, reopen or close the record and the tracks to match the routes and
+ * attached streams. Worker only.
+ */
+static void applyRoutes(void)
+{
+    /*
+     * One record: the DSP captures one codec channel at a time. OpenRTX
+     * never needs both sources at once; if it did, the one already open
+     * keeps it and an application stream on the other fails.
+     */
+    int source = NO_SOURCE;
+    if ((recordSource != NO_SOURCE) && (inputRate(recordSource) != 0))
+        source = recordSource;
+    for (size_t i = 0; (i < CODEC_CHANNELS) && (source == NO_SOURCE); i++) {
+        if (inputRate(i) != 0)
+            source = i;
+    }
     for (size_t i = 0; i < CODEC_CHANNELS; i++) {
-        capture |= inputEnabled[i] || (outputSource[i] == SOURCE_MIC)
-                || (outputSource[i] == SOURCE_RTX);
-        playback |= outputEnabled(i);
+        if (((int)i != source) && endpointActive(&inputs[i])) {
+            LOG_ERR("Audio source %d busy: capturing source %d", (int)i,
+                    source);
+            failAttached(&inputs[i], -EBUSY);
+        }
     }
 
-    setCapture(rec, capture);
-    setPlayback(track, playback);
+    setRecord(source, source == NO_SOURCE ? 0 : inputRate(source));
+    for (size_t sink = 0; sink < CODEC_CHANNELS; sink++)
+        setTrack(sink, outputRate(sink));
 
     if (routesDirty) {
         routesDirty = false;
@@ -672,63 +711,21 @@ static void inputAdvance(struct endpoint *ep, size_t count)
 }
 
 /**
- * Hand 48 kHz samples to an input stream through its anti-alias filter.
+ * Hand samples to an input stream, which runs at the record's rate. Copies a
+ * run up to each block boundary.
  *
- * @param in: input stream.
+ * @param ep: input endpoint.
  * @param src: first sample.
- * @param stride: distance between samples, in samples.
  * @param count: samples.
  */
-static void captureFiltered(struct inputState *in, const int16_t *src,
-                            size_t stride, size_t count)
+static void captureToStream(struct endpoint *ep, const int16_t *src,
+                            size_t count)
 {
-    struct endpoint *ep = &in->endpoint;
-
-    for (size_t i = 0; (i < count) && endpointActive(ep); i++) {
-        int16_t sample = src[i * stride];
-        if (!dsp_lowPassDecimate(&in->lowPass, &sample))
-            continue;
-
-        ep->ctx->buffer[ep->position] = sample;
-        inputAdvance(ep, 1);
-    }
-}
-
-/**
- * Hand 48 kHz samples to an input stream, keeping every divisor-th sample.
- * Copies a run up to each block boundary; filtered streams go through
- * captureFiltered() instead. The phase and the filter persist across DSP
- * frames.
- *
- * @param in: input stream.
- * @param src: first sample.
- * @param stride: distance between samples, in samples.
- * @param count: samples.
- */
-static void captureToStream(struct inputState *in, const int16_t *src,
-                            size_t stride, size_t count)
-{
-    struct endpoint *ep = &in->endpoint;
-    if (!endpointActive(ep))
-        return;
-
-    if (in->filtered) {
-        captureFiltered(in, src, stride, count);
-        return;
-    }
-
-    const uint32_t divisor = ep->divisor;
-    size_t next = (divisor - in->phase) % divisor; /* First sample kept */
-    in->phase = (in->phase + count) % divisor;
-
-    while ((next < count) && endpointActive(ep)) {
-        size_t run = MIN(DIV_ROUND_UP(count - next, divisor),
-                         blockRemaining(ep));
-        stream_sample_t *dst = &ep->ctx->buffer[ep->position];
-        for (size_t i = 0; i < run; i++)
-            dst[i] = src[(next + i * divisor) * stride];
-
-        next += run * divisor;
+    while ((count > 0) && endpointActive(ep)) {
+        size_t run = MIN(count, blockRemaining(ep));
+        memcpy(&ep->ctx->buffer[ep->position], src, run * sizeof(*src));
+        src += run;
+        count -= run;
         inputAdvance(ep, run);
     }
 }
@@ -739,15 +736,13 @@ static void captureToStream(struct inputState *in, const int16_t *src,
  *
  * @param source: SOURCE_MIC or SOURCE_RTX.
  * @param src: first sample.
- * @param stride: distance between samples, in samples.
  * @param count: samples.
  */
-static void captureToFmQueues(size_t source, const int16_t *src, size_t stride,
-                              size_t count)
+static void captureToFmQueues(size_t source, const int16_t *src, size_t count)
 {
     for (size_t sink = 0; sink < CODEC_CHANNELS; sink++) {
         if (outputSource[sink] == (int)source)
-            queueWrite(&outputs[sink].fmQueue, src, stride, count);
+            queueWrite(&outputs[sink].fmQueue, src, count);
     }
 }
 
@@ -755,15 +750,14 @@ static void captureToFmQueues(size_t source, const int16_t *src, size_t stride,
  * Peak magnitude of a run of samples.
  *
  * @param src: first sample.
- * @param stride: distance between samples, in samples.
  * @param count: samples.
  * @return peak magnitude, up to 32768.
  */
-static uint16_t peakMagnitude(const int16_t *src, size_t stride, size_t count)
+static uint16_t peakMagnitude(const int16_t *src, size_t count)
 {
     int32_t peak = 0;
     for (size_t i = 0; i < count; i++)
-        peak = MAX(peak, abs(src[i * stride]));
+        peak = MAX(peak, abs(src[i]));
 
     return peak;
 }
@@ -773,17 +767,14 @@ static uint16_t peakMagnitude(const int16_t *src, size_t stride, size_t count)
  */
 static void failInputs(int error)
 {
-    for (size_t i = 0; i < CODEC_CHANNELS; i++) {
-        if (inputs[i].endpoint.ctx != NULL)
-            failStream(&inputs[i].endpoint, error);
-    }
+    for (size_t i = 0; i < CODEC_CHANNELS; i++)
+        failAttached(&inputs[i], error);
 }
 
 /**
- * Take one capture frame, if any, and hand each channel to its input stream
+ * Take one capture frame, if any, and hand it to its source's input stream
  * and FM queues. AudioRecord_read() can block indefinitely and copies whole
- * frames, so this uses the SDK's stream, channel mapping and cache API
- * directly.
+ * frames, so this uses the SDK's stream and cache API directly.
  *
  * @param rec: capture stream.
  * @return true if a frame was taken.
@@ -801,17 +792,14 @@ static bool captureFrame(AudioRecord *rec)
         return false;
     }
 
+    /* One channel, recordSource's, at recordRate */
     const int16_t *samples = frame;
-    const size_t stride = ic->share->channelCount;
     const size_t count = rec->mCblk->frameCount;
-    for (size_t source = 0; source < CODEC_CHANNELS; source++) {
-        const int16_t *src =
-            &samples[rec->mChannelOutIdx[codecChannel[source]]];
-        captureToStream(&inputs[source], src, stride, count);
-        captureToFmQueues(source, src, stride, count);
-        if (source == SOURCE_MIC)
-            micPeak = peakMagnitude(src, stride, count);
-    }
+    captureToStream(&inputs[recordSource], samples, count);
+    if (recordRate == DSP_SAMPLE_RATE)
+        captureToFmQueues(recordSource, samples, count);
+    if (recordSource == SOURCE_MIC)
+        micPeak = peakMagnitude(samples, count);
 
     int ret = ICStream_Consumer_releaseFrame(ic, frame);
     if (ret == IC_OK)
@@ -825,22 +813,19 @@ static bool captureFrame(AudioRecord *rec)
 }
 
 /**
- * Move an output endpoint past the samples just played, each application
- * sample being repeated divisor times. At a block boundary either notify the
- * caller and wrap around, or, for the last block of a stopping stream, start
- * draining.
+ * Move an output endpoint past the samples just played. At a block boundary
+ * either notify the caller and wrap around, or, for the last block of a
+ * stopping stream, start draining.
  *
  * @param out: output stream.
- * @param count: 48 kHz samples played, up to the next block boundary.
+ * @param count: samples played, up to the next block boundary.
  */
 static void outputAdvance(struct outputState *out, size_t count)
 {
     struct endpoint *ep = &out->endpoint;
-    const size_t repeats = out->phase + count;
 
-    ep->position += repeats / ep->divisor;
-    out->phase = repeats % ep->divisor;
-    if ((out->phase != 0) || (ep->position % blockSamples(ep->ctx) != 0))
+    ep->position += count;
+    if (ep->position % blockSamples(ep->ctx) != 0)
         return;
 
     if (ep->stop) {
@@ -853,41 +838,23 @@ static void outputAdvance(struct outputState *out, size_t count)
 }
 
 /**
- * Play an application stream, repeating each sample to reach 48 kHz, or
- * interpolating it for filtered streams. Copies a run up to each block
- * boundary.
+ * Play an application stream, which runs at its track's rate. Copies a run
+ * up to each block boundary.
  *
  * @param out: output stream.
  * @param dst: first sample to write.
- * @param stride: distance between samples, in samples.
  * @param count: samples wanted.
  * @return the samples written, fewer than count once the stream is inactive
  * or draining.
  */
-static size_t playStream(struct outputState *out, int16_t *dst, size_t stride,
-                         size_t count)
+static size_t playStream(struct outputState *out, int16_t *dst, size_t count)
 {
     struct endpoint *ep = &out->endpoint;
     size_t done = 0;
 
     while ((done < count) && endpointActive(ep) && !out->draining) {
-        const uint32_t divisor = ep->divisor;
-        size_t left = blockRemaining(ep) * divisor - out->phase;
-        size_t run = MIN(count - done, left);
-        const stream_sample_t *src = &ep->ctx->buffer[ep->position];
-        uint32_t phase = out->phase;
-        for (size_t i = 0; i < run; i++) {
-            int16_t sample = *src;
-            if (out->filtered)
-                sample = dsp_lowPassInterpolate(&out->interp, sample);
-
-            dst[(done + i) * stride] = sample;
-            if (++phase == divisor) {
-                phase = 0;
-                src++;
-            }
-        }
-
+        size_t run = MIN(count - done, blockRemaining(ep));
+        memcpy(&dst[done], &ep->ctx->buffer[ep->position], run * sizeof(*dst));
         outputAdvance(out, run);
         done += run;
     }
@@ -916,140 +883,136 @@ static int16_t beepSample(uint32_t phase)
 /**
  * Add the beep tone to the speaker samples of a playback frame, saturating.
  *
- * @param dst: first sample of the channel.
- * @param stride: distance between samples, in samples.
+ * @param dst: first sample.
  * @param count: samples.
+ * @param rate: the speaker track's rate.
  */
-static void mixBeep(int16_t *dst, size_t stride, size_t count)
+static void mixBeep(int16_t *dst, size_t count, uint32_t rate)
 {
-    for (size_t i = 0; i < count; i++) {
-        int32_t sample = dst[i * stride] + beepSample(beepPhase);
+    const uint32_t step = ((uint64_t)beepFreq << 32) / rate;
 
-        dst[i * stride] = (int16_t)CLAMP(sample, INT16_MIN, INT16_MAX);
-        beepPhase += beepStep;
+    for (size_t i = 0; i < count; i++) {
+        int32_t sample = dst[i] + beepSample(beepPhase);
+
+        dst[i] = (int16_t)CLAMP(sample, INT16_MIN, INT16_MAX);
+        beepPhase += step;
     }
 }
 
 /**
- * Fill an output channel of a playback frame. FM samples pass through
+ * Fill a playback frame of an output channel. FM samples pass through
  * unchanged; TX levels are set by the codec gains of the board. Unrouted,
  * empty, inactive or draining channels play silence.
  *
  * @param channel: SINK_SPK or SINK_RTX.
- * @param dst: first sample of the channel.
- * @param stride: distance between samples, in samples.
+ * @param dst: first sample.
  * @param count: samples.
  */
-static void playChannel(size_t channel, int16_t *dst, size_t stride,
-                        size_t count)
+static void playChannel(size_t channel, int16_t *dst, size_t count)
 {
     struct outputState *out = &outputs[channel];
     size_t done = 0;
 
     if (outputSource[channel] == SOURCE_MCU)
-        done = playStream(out, dst, stride, count);
-    else if (outputSource[channel] != NO_SOURCE)
-        done = queueRead(&out->fmQueue, dst, stride, count);
+        done = playStream(out, dst, count);
+    else if ((outputSource[channel] != NO_SOURCE)
+             && (tracks[channel].rate == DSP_SAMPLE_RATE))
+        done = queueRead(&out->fmQueue, dst, count);
 
     for (; done < count; done++)
-        dst[done * stride] = 0;
+        dst[done] = 0;
 
-    if ((channel == SINK_SPK) && (beepStep != 0))
-        mixBeep(dst, stride, count);
+    if ((channel == SINK_SPK) && (beepFreq != 0))
+        mixBeep(dst, count, tracks[channel].rate);
 }
 
 /**
- * Check whether any output has samples left to send to the DSP.
+ * Check whether an output channel has samples left to send to the DSP.
  */
-static bool outputsPending(void)
+static bool outputPending(size_t channel)
 {
-    if ((beepStep != 0) || beepDraining)
+    const struct outputState *out = &outputs[channel];
+
+    if ((channel == SINK_SPK) && ((beepFreq != 0) || beepDraining))
         return true;
-
-    for (size_t i = 0; i < CODEC_CHANNELS; i++) {
-        const struct outputState *out = &outputs[i];
-        if ((out->fmQueue.count != 0)
-            || (endpointActive(&out->endpoint) && !out->draining))
-            return true;
-    }
-    return false;
+    return (out->fmQueue.count != 0)
+        || (endpointActive(&out->endpoint) && !out->draining);
 }
 
 /**
- * Schedule the next playback frame. The DSP FIFO can accept several frames
- * at once: pacing writes keeps it from consuming application halves faster
- * than callers can refill them. Carry fractional milliseconds forward, and
- * don't catch up in a burst after a stall.
+ * Schedule a track's next frame. The DSP FIFO can accept several frames at
+ * once: pacing writes keeps it from consuming application halves faster than
+ * callers can refill them. Carry fractional milliseconds forward, and don't
+ * catch up in a burst after a stall.
  *
- * @param frames: frames just written.
+ * @param t: track.
+ * @param frames: samples just written.
  */
-static void pacePlayback(size_t frames)
+static void pacePlayback(struct dspTrack *t, size_t frames)
 {
-    uint64_t duration = frames * (uint64_t)MSEC_PER_SEC + playbackFraction;
-    int64_t period = duration / DSP_SAMPLE_RATE;
-    playbackFraction = duration % DSP_SAMPLE_RATE;
-    playbackDeadline += period;
-    if (playbackDeadline + period <= k_uptime_get())
-        playbackDeadline = k_uptime_get() + MAX(1, period);
+    uint64_t duration = frames * (uint64_t)MSEC_PER_SEC + t->fraction;
+    int64_t period = duration / t->rate;
+    t->fraction = duration % t->rate;
+    t->deadline += period;
+    if (t->deadline + period <= k_uptime_get())
+        t->deadline = k_uptime_get() + MAX(1, period);
 }
 
 /**
- * Write one stereo frame, speaker and radio on their codec channels, to the
- * DSP, paced to the 48 kHz rate.
+ * Write one frame of an output channel to its track, paced to the track's
+ * rate.
  *
- * @param track: playback stream.
+ * @param channel: SINK_SPK or SINK_RTX.
  */
-static void playFrame(AudioTrack *track)
+static void playFrame(size_t channel)
 {
-    if (!outputsPending() || !playbackRunning
-        || (k_uptime_get() < playbackDeadline))
+    struct dspTrack *t = &tracks[channel];
+    if ((t->rate == 0) || !outputPending(channel)
+        || (k_uptime_get() < t->deadline))
         return;
 
     AudioTrack_Buffer buffer = {
-        .frameCount = track->mICStream->share->sampleCountPerFrame,
+        .frameCount = t->track.mICStream->share->sampleCountPerFrame,
     };
-    if (AudioTrack_obtainBuffer(track, &buffer, DSP_BUFFER_NO_WAIT) != 0)
+    if (AudioTrack_obtainBuffer(&t->track, &buffer, DSP_BUFFER_NO_WAIT) != 0)
         return;
 
-    playChannel(SINK_SPK, &buffer.i16[codecChannel[SINK_SPK]], CODEC_CHANNELS,
-                buffer.frameCount);
-    playChannel(SINK_RTX, &buffer.i16[codecChannel[SINK_RTX]], CODEC_CHANNELS,
-                buffer.frameCount);
+    playChannel(channel, buffer.i16, buffer.frameCount);
     /* Always publish a complete frame, padding the final tail with silence. */
-    AudioTrack_releaseBuffer(track, &buffer);
-    pacePlayback(buffer.frameCount);
+    AudioTrack_releaseBuffer(&t->track, &buffer);
+    pacePlayback(t, buffer.frameCount);
 }
 
 /**
- * Time at which everything written to the DSP so far will have played: the
+ * Time at which everything written to a track so far will have played: the
  * samples still in its FIFO, its latency and a margin. Publishing the final
  * frame does not mean it reached the DAC.
  *
- * @param track: playback stream.
+ * @param t: open track.
  */
-static int64_t drainDeadline(AudioTrack *track)
+static int64_t drainDeadline(struct dspTrack *t)
 {
-    ICStream_Producer_fetchRemote(track->mICStream);
-    const ICStreamFifo *fifo = &track->mICStream->share->fifo;
-    size_t frames = (fifo->size - fifo_avail(fifo))
-                  / (CODEC_CHANNELS * sizeof(int16_t));
-    return k_uptime_get() + DIV_ROUND_UP(frames * MSEC_PER_SEC, DSP_SAMPLE_RATE)
-         + track->mLatency + DRAIN_MARGIN_MS;
+    ICStream_Producer_fetchRemote(t->track.mICStream);
+    const ICStreamFifo *fifo = &t->track.mICStream->share->fifo;
+    size_t frames = (fifo->size - fifo_avail(fifo)) / sizeof(int16_t);
+    return k_uptime_get() + DIV_ROUND_UP(frames * MSEC_PER_SEC, t->rate)
+         + t->track.mLatency + DRAIN_MARGIN_MS;
 }
 
 /**
  * Complete draining outputs once their last samples have played. This is an
  * estimate; draining does not read application memory.
- *
- * @param track: playback stream.
  */
-static void finishOutputs(AudioTrack *track)
+static void finishOutputs(void)
 {
-    // Stopping playback flushes the DSP FIFO: let a beep play out first
+    // Closing the speaker track flushes the DSP FIFO: let a beep play out first
     if (beepDraining) {
-        if (beepDeadline == 0)
-            beepDeadline = drainDeadline(track);
-        else if (k_uptime_get() >= beepDeadline) {
+        if (tracks[SINK_SPK].rate == 0) {
+            beepDraining = false;
+            beepDoneCb();
+        } else if (beepDeadline == 0) {
+            beepDeadline = drainDeadline(&tracks[SINK_SPK]);
+        } else if (k_uptime_get() >= beepDeadline) {
             beepDraining = false;
             beepDoneCb();
         }
@@ -1061,8 +1024,12 @@ static void finishOutputs(AudioTrack *track)
         if (!endpointActive(ep) || !out->draining)
             continue;
 
-        if (out->deadline == 0) {
-            out->deadline = drainDeadline(track);
+        if (tracks[i].rate == 0) {
+            ep->ctx->running = 0;
+            out->draining = false;
+            notifyBoundary(ep);
+        } else if (out->deadline == 0) {
+            out->deadline = drainDeadline(&tracks[i]);
         } else if (k_uptime_get() >= out->deadline) {
             ep->ctx->running = 0;
             out->draining = false;
@@ -1079,12 +1046,17 @@ static void finishOutputs(AudioTrack *track)
  */
 static k_timeout_t workerTimeout(void)
 {
-    if (!captureRunning && !playbackRunning)
-        return K_FOREVER;
-
+    bool active = recordSource != NO_SOURCE;
     int64_t wait = CAPTURE_POLL_MS;
-    if (playbackRunning)
-        wait = MIN(wait, playbackDeadline - k_uptime_get());
+
+    for (size_t i = 0; i < CODEC_CHANNELS; i++) {
+        if (tracks[i].rate == 0)
+            continue;
+        active = true;
+        wait = MIN(wait, tracks[i].deadline - k_uptime_get());
+    }
+    if (!active)
+        return K_FOREVER;
 
     return K_MSEC(MAX(wait, 1));
 }
@@ -1101,11 +1073,12 @@ static void audioWorker(void *a, void *b, void *c)
 
     while (!atomic_get(&stopRequested)) {
         k_mutex_lock(&audioMutex, K_FOREVER);
-        applyRoutes(&record, &playbackTrack);
-        while (captureRunning && captureFrame(&record))
+        applyRoutes();
+        while ((recordSource != NO_SOURCE) && captureFrame(&record))
             ;
-        playFrame(&playbackTrack);
-        finishOutputs(&playbackTrack);
+        for (size_t i = 0; i < CODEC_CHANNELS; i++)
+            playFrame(i);
+        finishOutputs();
         const k_timeout_t timeout = workerTimeout();
         k_mutex_unlock(&audioMutex);
 
@@ -1114,13 +1087,11 @@ static void audioWorker(void *a, void *b, void *c)
 
     k_mutex_lock(&audioMutex, K_FOREVER);
     for (size_t i = 0; i < CODEC_CHANNELS; i++) {
-        detach(&inputs[i].endpoint);
+        detach(&inputs[i]);
         detach(&outputs[i].endpoint);
+        closeTrack(i);
     }
-    setCapture(&record, false);
-    setPlayback(&playbackTrack, false);
-    AudioRecord_dtor(&record);
-    AudioTrack_dtor(&playbackTrack);
+    closeRecord();
     running = false;
     k_condvar_broadcast(&changed);
     k_mutex_unlock(&audioMutex);
@@ -1134,8 +1105,8 @@ static void initEndpoints(void)
     memset(inputs, 0, sizeof(inputs));
     memset(outputs, 0, sizeof(outputs));
     for (size_t i = 0; i < CODEC_CHANNELS; i++) {
-        inputs[i].endpoint.input = true;
-        inputs[i].endpoint.channel = i;
+        inputs[i].input = true;
+        inputs[i].channel = i;
         outputs[i].endpoint.channel = i;
     }
 }
@@ -1147,7 +1118,7 @@ int csk6codec_init(const struct csk6codecCfg *cfg, void (*beepDone)(void))
     codecChannel[SOURCE_MIC] = cfg->micSpkChannel;
     codecChannel[SOURCE_RTX] = cfg->rtxChannel;
     initEndpoints();
-    int ret = openDsp(cfg, &record, &playbackTrack);
+    int ret = configureDsp(cfg);
     if (ret != 0)
         return ret;
 
@@ -1175,13 +1146,12 @@ uint16_t csk6codec_getMicPeak(void)
 void csk6codec_setBeep(uint16_t freq)
 {
     k_mutex_lock(&audioMutex, K_FOREVER);
-    uint32_t step = (uint32_t)(((uint64_t)freq << 32) / DSP_SAMPLE_RATE);
-    if ((step == 0) && (beepStep != 0)) {
+    if ((freq == 0) && (beepFreq != 0)) {
         beepDraining = true;
         beepDeadline = 0;
     }
 
-    beepStep = step;
+    beepFreq = freq;
     k_sem_give(&workerWake);
     k_mutex_unlock(&audioMutex);
 }
@@ -1204,7 +1174,7 @@ int csk6codec_setRoute(enum AudioSource source, enum AudioSink sink,
         /* Capture into an application buffer */
         inputEnabled[source] = enabled;
         if (!enabled)
-            detach(&inputs[source].endpoint);
+            detach(&inputs[source]);
     } else if (sink != SINK_MCU) {
         /* Playback from an application buffer, or an FM passthrough */
         outputSource[sink] = enabled ? (int)source : NO_SOURCE;
@@ -1231,7 +1201,7 @@ int csk6codec_setRoute(enum AudioSource source, enum AudioSink sink,
 
 /**
  * Check a stream's channel, buffer and sample rate. Supports circular double
- * buffers at 8, 16, 24 and 48 kHz.
+ * buffers at the DSP's rates: 8, 16, 24 and 48 kHz.
  */
 static bool streamValid(uint8_t channel, const struct streamCtx *ctx)
 {
@@ -1265,23 +1235,11 @@ static void attach(struct endpoint *ep, struct streamCtx *ctx)
     ep->position = 0;
     ep->boundaries = 0;
     ep->observed = 0;
-    ep->divisor = DSP_SAMPLE_RATE / ctx->sampleRate;
 
-    if (ep->input) {
-        struct inputState *in = &inputs[ep->channel];
-        in->phase = 0;
-        // Filter every ratio the core has a filter for
-        dsp_lowPassTerminate(&in->lowPass);
-        in->filtered = dsp_lowPassInit(&in->lowPass, ep->divisor) == 0;
-    } else {
+    if (!ep->input) {
         struct outputState *out = &outputs[ep->channel];
-        out->phase = 0;
         out->draining = false;
         out->deadline = 0;
-        // Filter every ratio the core has a filter for
-        dsp_lowPassInterpolatorTerminate(&out->interp);
-        int ret = dsp_lowPassInterpolatorInit(&out->interp, ep->divisor);
-        out->filtered = (ret == 0);
     }
 
     ctx->priv = ep;
@@ -1299,8 +1257,7 @@ static int csk6codec_start(uint8_t channel, const void *config,
 
     const bool input = (enum Csk6CodecMode)(uintptr_t)config
                     == CSK6_CODEC_MODE_INPUT;
-    struct endpoint *ep = input ? &inputs[channel].endpoint :
-                                  &outputs[channel].endpoint;
+    struct endpoint *ep = input ? &inputs[channel] : &outputs[channel].endpoint;
     int ret = 0;
 
     k_mutex_lock(&audioMutex, K_FOREVER);
