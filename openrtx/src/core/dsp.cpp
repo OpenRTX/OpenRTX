@@ -32,6 +32,39 @@ static constexpr std::array<int16_t, 64> LOWPASS8_TAPS = {
 using LowPass6Fir = Fir<int16_t, LOWPASS6_TAPS.size(), int16_t, int32_t>;
 using LowPass8Fir = Fir<int16_t, LOWPASS8_TAPS.size(), int16_t, int32_t>;
 
+// Low pass interpolator taps, Q15, generated with scipy.signal as
+//   h = round(firwin(16 * ratio, 0.5 * fs / ratio, window=('kaiser', 7),
+//                    fs=fs) * ratio * 32768)
+// with fs the output rate, and split into the polyphase filters h[k::ratio],
+// one per output phase k. The sum of products fits an int32 for any input.
+static constexpr size_t INTERP6_RATIO = 6;
+static constexpr std::array<std::array<int16_t, 16>, INTERP6_RATIO>
+    INTERP6_TAPS = { {
+        { -2, 16, -54, 137, -297, 588, -1162, 2820, 32385, -2345, 1032, -526,
+          263, -119, 45, -12 },
+        { -9, 55, -175, 430, -912, 1794, -3591, 9552, 29408, -5440, 2511, -1285,
+          635, -281, 102, -25 },
+        { -18, 93, -282, 672, -1399, 2738, -5583, 16971, 23965, -6406, 3062,
+          -1568, 765, -330, 115, -25 },
+        { -25, 115, -330, 765, -1568, 3062, -6406, 23965, 16971, -5583, 2738,
+          -1399, 672, -282, 93, -18 },
+        { -25, 102, -281, 635, -1285, 2511, -5440, 29408, 9552, -3591, 1794,
+          -912, 430, -175, 55, -9 },
+        { -12, 45, -119, 263, -526, 1032, -2345, 32385, 2820, -1162, 588, -297,
+          137, -54, 16, -2 },
+    } };
+
+using Interp6Fir = Fir<int16_t, INTERP6_TAPS[0].size(), int16_t, int32_t>;
+
+/**
+ * \internal
+ * Polyphase filters of the ratio 6 interpolator, one per output phase, all
+ * fed the same input.
+ */
+struct Interp6 {
+    std::array<Interp6Fir, INTERP6_RATIO> phases; ///< Filter of each phase.
+};
+
 int16_t dsp_dcBlockFilter(struct dcBlock *dcb, int16_t sample)
 {
     /*
@@ -159,6 +192,60 @@ void dsp_lowPassTerminate(struct lowPassDecimator *state)
             break;
     }
 
+    state->fir = nullptr;
+    state->ratio = 0;
+}
+
+int dsp_lowPassInterpolatorInit(struct lowPassInterpolator *state,
+                                uint16_t ratio)
+{
+    dsp_resetState(*state);
+
+    if (ratio != INTERP6_RATIO)
+        return -ENOTSUP;
+
+    state->fir = new (std::nothrow) Interp6{ {
+        { Interp6Fir(INTERP6_TAPS[0]), Interp6Fir(INTERP6_TAPS[1]),
+          Interp6Fir(INTERP6_TAPS[2]), Interp6Fir(INTERP6_TAPS[3]),
+          Interp6Fir(INTERP6_TAPS[4]), Interp6Fir(INTERP6_TAPS[5]) },
+    } };
+    if (state->fir == nullptr)
+        return -ENOMEM;
+
+    state->ratio = ratio;
+
+    return 0;
+}
+
+int16_t dsp_lowPassInterpolate(struct lowPassInterpolator *state,
+                               int16_t sample)
+{
+    if (state->ratio == 0)
+        return sample;
+
+    auto &phases = static_cast<Interp6 *>(state->fir)->phases;
+
+    // Start settled on the first sample, so a DC level gives no step
+    if (state->initialized == false) {
+        for (auto &fir : phases)
+            fir.reset(sample);
+        state->initialized = true;
+    }
+
+    if (state->phase == 0) {
+        for (auto &fir : phases)
+            fir.sample(sample);
+    }
+
+    const int16_t out = phases[state->phase]();
+    state->phase = (state->phase + 1) % state->ratio;
+
+    return out;
+}
+
+void dsp_lowPassInterpolatorTerminate(struct lowPassInterpolator *state)
+{
+    delete static_cast<Interp6 *>(state->fir);
     state->fir = nullptr;
     state->ratio = 0;
 }

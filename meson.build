@@ -878,6 +878,15 @@ ttwrplus_opts = {
   'link_args'          : [],
 }
 
+c62_opts = {
+  'sources'            : ['CMakeLists.txt'],
+  'include_directories': [],
+  'dependencies'       : [codec2_dep],
+  'c_args'             : [],
+  'cpp_args'           : [],
+  'link_args'          : [],
+}
+
 cs7000_opts = {
   'sources'            : cs7000_src,
   'include_directories': cs7000_inc,
@@ -994,6 +1003,13 @@ targets = [
     'cpu'      : 'lx7'
   },
   {
+    'name'     : 'c62',
+    'opts'     : c62_opts,
+    'flashable': true,
+    'wrap'     : ' ',
+    'load_addr': ' '
+  },
+  {
     'name'     : 'cs7000',
     'opts'     : cs7000_opts,
     'flashable': true,
@@ -1058,7 +1074,6 @@ foreach t : targets
                               build_by_default : true)
       endif
 
-
       bin = custom_target(name,
                           input   : txt,
                           output  : name+'_bin',
@@ -1082,6 +1097,19 @@ foreach t : targets
                     output  : name+'_flash',
                     command : [uf2conv, '-D', '@INPUT@'])
 
+  # C62 is a Zephyr target, we compile it using west and package it in uf2 format
+  elif name == 'openrtx_c62'
+      c62_modules = custom_target('c62_west_update',
+                                  output  : 'c62_west_update.stamp',
+                                  command : ['sh', '-c', 'west update --group-filter +csk6 && touch @OUTPUT@'])
+
+      bin = custom_target(name,
+                          input   : [txt, c62_modules],
+                          output  : name+'_bin',
+                          command : [west,
+                                    'build',
+                                    '-b', 'c62',
+                                    '-d', '.', '..'])
   else
 
     target_opts = t['opts']
@@ -1245,6 +1273,17 @@ m17_packet_test = executable('m17_packet_test',
 m17_decoder_test = executable('m17_decoder_test',
                               sources : unit_test_src + ['tests/unit/M17_decoder.cpp'],
                               kwargs  : unit_test_opts)
+c62_calib_test = executable('c62_calib_test',
+                            sources : ['tests/unit/C62_calib.cpp',
+                                       'platform/targets/c62/calib_C62.c'],
+                            kwargs  : unit_test_opts)
+
+bk4819_test = executable('bk4819_test',
+                         sources : ['tests/unit/BK4819.cpp',
+                                    'platform/drivers/baseband/BK4819.c',
+                                    'platform/drivers/GPIO/gpio_bk4819.c',
+                                    'platform/mcu/x86_64/drivers/delays.c'],
+                         kwargs  : unit_test_opts)
 
 dsp_oversampling_test = executable('dsp_oversampling_test',
                                     sources : unit_test_src + ['tests/unit/dsp_oversampling.cpp'],
@@ -1254,6 +1293,10 @@ dsp_lowpass_test = executable('dsp_lowpass_test',
                               sources : unit_test_src + ['tests/unit/dsp_lowpass.cpp'],
                               kwargs  : unit_test_opts)
 
+dsp_interpolator_test = executable('dsp_interpolator_test',
+                                   sources : unit_test_src + ['tests/unit/dsp_interpolator.cpp'],
+                                   kwargs  : unit_test_opts)
+
 dsp_dcblock_test = executable('dsp_dcblock_test',
                               sources : unit_test_src + ['tests/unit/dsp_dcblock.cpp'],
                               kwargs  : unit_test_opts)
@@ -1261,6 +1304,10 @@ dsp_dcblock_test = executable('dsp_dcblock_test',
 gfx_text_test = executable('gfx_text_test',
                             sources : unit_test_src + ['tests/unit/gfx_text.cpp'],
                             kwargs  : unit_test_opts)
+
+radio_band_test = executable('radio_band_test',
+                             sources : unit_test_src + ['tests/unit/radio_band.cpp'],
+                             kwargs  : unit_test_opts)
 
 slevel_test = executable('slevel_test',
                          sources : unit_test_src + ['tests/unit/slevel.cpp'],
@@ -1351,10 +1398,14 @@ test('minmea conversion Test', minmea_conversion_test)
 test('UI Check Standby Test', ui_check_standby_test)
 test('M17 Packet Frame Test', m17_packet_test)
 test('M17 Frame Decoder Test', m17_decoder_test)
+test('C62 Calibration Test', c62_calib_test)
+test('BK4819 Driver Test', bk4819_test)
 test('DSP Oversampling Test', dsp_oversampling_test)
 test('DSP Low Pass Decimator Test', dsp_lowpass_test)
+test('DSP Low Pass Interpolator Test', dsp_interpolator_test)
 test('DSP DC Block Test',    dsp_dcblock_test)
 test('GFX Text Test',        gfx_text_test)
+test('Radio Band Detection Test', radio_band_test)
 test('S-Level Test', slevel_test)
 test('Audio Codec Test',     audio_codec_test)
 test('M17 Baseband Replay Test', m17_replay_test, timeout : 120) # ~40 s in CI with coverage
