@@ -194,6 +194,17 @@ void radio_init(const rtxStatus_t *rtxState)
     SKY73210_init(&pll, 16);
 
     /*
+     * Program the RX local oscillator right away. At power-up the SKY72310
+     * divider is 0x006 and the reference is undivided (SKY72310-11 datasheet,
+     * Skyworks 203639L, page 10), so the loop targets 638.4MHz, out of the VCO
+     * range, until the first radio_enableRx(), about one second later. In the
+     * meantime the unlocked VCO sits at its tuning rail and leaks out of the
+     * antenna.
+     * https://www.skyworksinc.com/-/media/SkyWorks/Documents/Products/1901-2000/SKY72310-11_203639L_discontinued.pdf
+     */
+    SKY73210_setFrequency(&pll, config->rxFrequency - IF_FREQ, 3);
+
+    /*
      * Set VCTXO bias
      */
     C6000.setModOffset(calData.errorRate[0]);
