@@ -1311,6 +1311,10 @@ m17_sms_packet_test = executable('m17_sms_packet_test',
                                   sources : unit_test_src + ['tests/unit/M17_sms_packet.cpp'],
                                   kwargs  : unit_test_opts)
 
+m17_opmode_ptt_test = executable('m17_opmode_ptt_test',
+                                 sources : unit_test_src + ['tests/unit/M17_opmode_ptt.cpp'],
+                                 kwargs  : unit_test_opts)
+
 m17_packet_opmode_test = executable('m17_packet_opmode_test',
                                      sources : unit_test_src + ['tests/unit/M17_packet_opmode.cpp'],
                                      kwargs  : unit_test_opts)
@@ -1364,5 +1368,6 @@ test('M17 Packet Disassembly Test', m17_packet_disassembly_test)
 test('M17 Packet Framing Test', m17_packet_framing_test)
 test('M17 SMS Packet Test', m17_sms_packet_test)
 test('M17 Packet OpMode Test', m17_packet_opmode_test)
+test('M17 OpMode PTT Test', m17_opmode_ptt_test)
 test('Messages Test', messages_test)
 test('M17 SMS Source Test', m17_sms_test)
