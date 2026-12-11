@@ -10,6 +10,7 @@
 #include "core/datatypes.h"
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,6 +54,15 @@ extern "C" {
  */
 uint8_t interpCalParameter(const freq_t freq, const freq_t *calPoints,
                            const uint8_t *param, const uint8_t elems);
+
+/**
+ * Check whether a frequency lies in one of the bands declared by the hardware.
+ * A target that declares no band at all is not restricted.
+ *
+ * @param freq: frequency, in Hz.
+ * @return true if the frequency is within one of the bands of the radio.
+ */
+bool utils_freqInBand(const freq_t freq);
 
 /**
  * Convert a 4 byte BCD number to a 32-bit unsigned integer one.
