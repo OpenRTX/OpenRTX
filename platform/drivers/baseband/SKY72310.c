@@ -7,6 +7,18 @@
 #include "interfaces/delays.h"
 #include <math.h>
 #include "drivers/baseband/SKY72310.h"
+#include <errno.h>
+#include <stddef.h>
+
+/*
+ * The LD output is high when the loop is locked (SKY72310-11 datasheet,
+ * Skyworks 203639L, page 9). On the plain SKY72310 it is an open collector
+ * that pulses low while out of lock, so a single high sample can fall between
+ * two pulses: require LD_STABLE_POLLS high samples in a row, 1ms in total.
+ * https://www.skyworksinc.com/-/media/SkyWorks/Documents/Products/1901-2000/SKY72310-11_203639L_discontinued.pdf
+ */
+#define LD_POLL_INTERVAL_US 100
+#define LD_STABLE_POLLS 10
 
 static inline void writeReg(const struct sky73210 *dev, const uint16_t value)
 {
@@ -32,6 +44,9 @@ void SKY73210_init(const struct sky73210 *dev, const uint8_t gain)
 {
     gpioPin_setMode(&dev->cs, OUTPUT);
     gpioPin_set(&dev->cs);
+
+    if (dev->ld.port != NULL)
+        gpioPin_setMode(&dev->ld, INPUT_PULL_UP);
 
     writeReg(dev, 0x6000 | (gain & 0x1F)); // Phase detector gain
     writeReg(dev, 0x73D0); // Power down/multiplexer control register
@@ -72,4 +87,29 @@ void SKY73210_setFrequency(const struct sky73210 *dev, const uint32_t freq,
     writeReg(dev, 0x2000 | dndLsb);                 // Dividend LSB register
     writeReg(dev, 0x1000 | dndMsb);                 // Dividend MSB register
     writeReg(dev, 0x5000 | ((uint16_t)clkDiv - 1)); // Reference clock divider
+}
+
+int SKY73210_waitLock(const struct sky73210 *dev, uint32_t timeoutUs)
+{
+    uint8_t highs = 0;
+
+    while (true) {
+        if (gpioPin_read(&dev->ld))
+            highs += 1;
+        else
+            highs = 0;
+
+        if (highs >= LD_STABLE_POLLS)
+            return 0;
+
+        if (timeoutUs == 0)
+            return -ETIMEDOUT;
+
+        uint32_t step = timeoutUs;
+        if (step > LD_POLL_INTERVAL_US)
+            step = LD_POLL_INTERVAL_US;
+
+        delayUs(step);
+        timeoutUs -= step;
+    }
 }
