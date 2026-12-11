@@ -5,7 +5,6 @@
  */
 
 #include "interfaces/platform.h"
-#include "interfaces/delays.h"
 #include "interfaces/audio.h"
 #include "interfaces/radio.h"
 #include "protocols/M17/Datatypes.hpp"
@@ -206,16 +205,17 @@ void OpMode_M17::offState(rtxStatus_t *const status)
             struct pktDesc *pkt = currTxPkt.load(std::memory_order_acquire);
             setPktError(pkt, -EPERM);
             currTxPkt.store(nullptr, std::memory_order_release);
+        } else {
+            startTx = false;
+            status->opStatus = TX;
             return;
         }
-        startTx = false;
-        status->opStatus = TX;
-        return;
     }
 
-    // Sleep for 30ms if there is nothing else to do in order to prevent the
-    // rtx thread looping endlessly and locking up all the other tasks
-    sleepFor(0, 30);
+    // Nothing can be transmitted: PTT was released or TX got inhibited before
+    // the transmission started. Go back to RX, nothing else leaves this state.
+    startRx = true;
+    status->opStatus = RX;
 }
 
 void OpMode_M17::rxState(rtxStatus_t *const status)
@@ -376,7 +376,8 @@ void OpMode_M17::rxState(rtxStatus_t *const status)
 
     locked = lock;
 
-    bool shouldExit = platform_getPttStatus() || (currTxPkt != nullptr);
+    bool pttTx = platform_getPttStatus() && (status->pttDisable == 0);
+    bool shouldExit = pttTx || (currTxPkt != nullptr);
     if (shouldExit) {
         demodulator.stopBasebandSampling();
         locked = false;
