@@ -41,9 +41,9 @@ void radio_enableRx()
 
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
-
+    return 0;
 }
 
 void radio_disableRtx()

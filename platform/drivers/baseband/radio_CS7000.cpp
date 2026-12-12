@@ -15,6 +15,7 @@
 #include "drivers/audio/stm32_adc.h"
 #include "hwconfig.h"
 #include <algorithm>
+#include <cerrno>
 #include "core/utils.h"
 #include "drivers/baseband/HR_C6000.h"
 #include "drivers/baseband/SKY72310.h"
@@ -317,10 +318,10 @@ void radio_enableRx()
     radioStatus = RX;
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
     if(config->txDisable == 1)
-        return;
+        return -EPERM;
 
     gpioDev_clear(RX_PWR_EN);   // Disable RX LNA
     gpioDev_set(RF_APC_SW);     // APC/TV in power control mode
@@ -372,6 +373,8 @@ void radio_enableTx()
     gpioDev_set(TX_PWR_EN);     // Enable TX PA
 
     radioStatus = TX;
+
+    return 0;
 }
 
 void radio_disableRtx()

@@ -73,9 +73,16 @@ void radio_disableAfOutput();
 void radio_enableRx();
 
 /**
- * Enable the TX stage.
+ * Enable the TX stage. The radio may refuse to transmit, for instance when TX
+ * is disabled for the current configuration or when the hardware cannot be
+ * keyed on the requested frequency: in that case the TX stage stays off and
+ * the caller must not consider the radio as transmitting.
+ *
+ * @return zero on success, -EPERM if the driver refused because of the
+ * txDisable flag, another negative error code if the hardware could not be
+ * keyed.
  */
-void radio_enableTx();
+int radio_enableTx();
 
 /**
  * Disable both the RX and TX stages, as long as transmission of CTC/DCS code

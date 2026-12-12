@@ -13,6 +13,7 @@
 #include "drivers/ADC/adc_stm32.h"
 #include "hwconfig.h"
 #include <algorithm>
+#include <cerrno>
 #include "core/utils.h"
 #include "drivers/baseband/HR_C5000.h"
 #include "drivers/baseband/SKY72310.h"
@@ -221,9 +222,10 @@ void radio_enableRx()
     radioStatus = RX;
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
-    if(config->txDisable == 1) return;
+    if(config->txDisable == 1)
+        return -EPERM;
 
     gpio_clearPin(RX_STG_EN);   // Disable RX LNA
 
@@ -280,6 +282,8 @@ void radio_enableTx()
     }
 
     radioStatus = TX;
+
+    return 0;
 }
 
 void radio_disableRtx()

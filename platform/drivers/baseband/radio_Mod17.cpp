@@ -65,7 +65,7 @@ void radio_enableRx()
         gpio_clearPin(PTT_OUT);
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
     radioStatus = TX;
 
@@ -77,6 +77,8 @@ void radio_enableTx()
         gpio_clearPin(PTT_OUT);
     else
         gpio_setPin(PTT_OUT);
+
+    return 0;
 }
 
 void radio_disableRtx()

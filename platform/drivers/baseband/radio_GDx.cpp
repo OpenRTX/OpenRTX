@@ -11,6 +11,7 @@
 #include "hwconfig.h"
 #include "drivers/SPI/spi_mk22.h"
 #include <algorithm>
+#include <cerrno>
 #include "core/utils.h"
 #include "radioUtils.h"
 #include "drivers/baseband/HR_C6000.h"
@@ -166,16 +167,18 @@ void radio_enableRx()
     }
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
-    if(config->txDisable == 1) return;
+    if(config->txDisable == 1)
+        return -EPERM;
 
     gpio_clearPin(VHF_LNA_EN);
     gpio_clearPin(UHF_LNA_EN);
     gpio_clearPin(VHF_PA_EN);
     gpio_clearPin(UHF_PA_EN);
 
-    if(currTxBand == BND_NONE) return;
+    if(currTxBand == BND_NONE)
+        return -ERANGE;
 
     // Adjust reference oscillator bias and offset.
     C6000.writeCfgRegister(0x04, calData.data[currTxBand].mod2Offset);
@@ -210,6 +213,8 @@ void radio_enableTx()
     }
 
     radioStatus = TX;
+
+    return 0;
 }
 
 void radio_disableRtx()

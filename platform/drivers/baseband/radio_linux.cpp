@@ -42,9 +42,10 @@ void radio_enableRx()
     puts("radio_linux: enableRx() called");
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
     puts("radio_linux: enableTx() called");
+    return 0;
 }
 
 void radio_disableRtx()
