@@ -368,6 +368,24 @@ void bk4819_disableTxTone(const struct BK4819 *dev)
                            BK4819_REG30_MIC_ADC_ENABLE);
 }
 
+void bk4819_setTxToneGain(const struct BK4819 *dev, uint8_t gain)
+{
+    const uint16_t mask = BK4819_REG70_TONE1_ENABLE
+                        | BK4819_REG70_TONE1_GAIN_MASK;
+    uint16_t value = 0;
+
+    if (gain != 0)
+        value = BK4819_REG70_TONE1_ENABLE | BK4819_REG70_TONE1_GAIN(gain);
+
+    bk4819_maskSetRegister(dev, 0x70, mask, value);
+}
+
+void bk4819_enablePa(const struct BK4819 *dev, bool enable)
+{
+    bk4819_maskSetRegister(dev, 0x30, BK4819_REG30_PA_GAIN_ENABLE,
+                           enable ? BK4819_REG30_PA_GAIN_ENABLE : 0);
+}
+
 void bk4819_disableRtx(const struct BK4819 *dev)
 {
     bk4819_writeReg(dev, 0x30, 0x00); /* reset */
@@ -378,6 +396,13 @@ void bk4819_setAfOutput(const struct BK4819 *dev, enum bk4819_afOutput af)
 {
     bk4819_maskSetRegister(dev, 0x47, BK4819_REG47_AF_OUTPUT_MASK,
                            BK4819_REG47_AF_OUTPUT(af));
+}
+
+void bk4819_setUsb(const struct BK4819 *dev, bool usb)
+{
+    bk4819_writeReg(dev, 0x3D, usb ? BK4819_REG3D_USB : BK4819_REG3D_FM_AM);
+    bk4819_maskSetRegister(dev, 0x73, BK4819_REG73_AFC_DISABLE,
+                           usb ? BK4819_REG73_AFC_DISABLE : 0);
 }
 
 void bk4819_enableTxCtcss(const struct BK4819 *dev, uint16_t freq, uint8_t gain)
