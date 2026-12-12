@@ -38,7 +38,8 @@ void _setVolume()
 }
 #endif
 
-OpMode_FM::OpMode_FM() : rfSqlOpen(false), sqlOpen(false), enterRx(true)
+OpMode_FM::OpMode_FM() : rfSqlOpen(false), sqlOpen(false), enterRx(true),
+                         txRefused(false)
 {
 }
 
@@ -52,6 +53,7 @@ void OpMode_FM::enable()
     rfSqlOpen = false;
     sqlOpen   = false;
     enterRx   = true;
+    txRefused = false;
 }
 
 void OpMode_FM::disable()
@@ -116,19 +118,35 @@ void OpMode_FM::update(rtxStatus_t *const status, const bool newCfg)
     }
 
     // TX logic
-    if(platform_getPttStatus() && (status->opStatus != TX) &&
-                                  (status->pttDisable == 0))
+    bool ptt = platform_getPttStatus();
+
+    // A key-up refused by the radio is not retried until the PTT is released
+    if(ptt == false)
+        txRefused = false;
+
+    if(ptt && (status->opStatus != TX) && (status->pttDisable == 0) &&
+       (txRefused == false))
     {
         audioPath_release(rxAudioPath);
         radio_disableRtx();
 
         txAudioPath = audioPath_request(SOURCE_MIC, SINK_RTX, PRIO_TX);
-        radio_enableTx();
-
-        status->opStatus = TX;
+        if(radio_enableTx() == 0)
+        {
+            status->opStatus = TX;
+        }
+        else
+        {
+            // Nothing is transmitted: go back to RX
+            audioPath_release(txAudioPath);
+            status->opStatus = OFF;
+            enterRx   = true;
+            sqlOpen   = false;
+            txRefused = true;
+        }
     }
 
-    if(!platform_getPttStatus() && (status->opStatus == TX))
+    if((ptt == false) && (status->opStatus == TX))
     {
         audioPath_release(txAudioPath);
         radio_disableRtx();

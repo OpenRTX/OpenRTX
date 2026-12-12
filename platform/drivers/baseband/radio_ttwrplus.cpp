@@ -6,6 +6,7 @@
 
 #include "interfaces/radio.h"
 #include <algorithm>
+#include <cerrno>
 #include "pmu.h"
 #include "radioUtils.h"
 #include "drivers/baseband/AT1846S.h"
@@ -104,9 +105,10 @@ void radio_enableRx()
     radioStatus = RX;
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
-    if(config->txDisable == 1) return;
+    if(config->txDisable == 1)
+        return -EPERM;
 
     // Constrain output power between 1W and 5W.
     uint32_t power = std::max(std::min(config->txPower, 5000U), 1000U);
@@ -121,6 +123,8 @@ void radio_enableTx()
     }
 
     radioStatus = TX;
+
+    return 0;
 }
 
 void radio_updateConfiguration()

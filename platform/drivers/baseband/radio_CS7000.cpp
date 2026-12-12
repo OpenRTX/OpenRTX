@@ -15,6 +15,7 @@
 #include "drivers/audio/stm32_adc.h"
 #include "hwconfig.h"
 #include <algorithm>
+#include <cerrno>
 #include "core/utils.h"
 #include "drivers/baseband/HR_C6000.h"
 #include "drivers/baseband/SKY72310.h"
@@ -26,6 +27,7 @@
 
 static constexpr uint32_t CTCSS_SAMPLE_RATE = 2000;
 static constexpr freq_t IF_FREQ = 49950000;    // Intermediate frequency: 49.95MHz
+static constexpr uint32_t PLL_LOCK_TIMEOUT_US = 50000; // Bound, not a lock time
 
 static const rtxStatus_t  *config;             // Pointer to data structure with radio configuration
 static struct CS7000Calib calData;             // Calibration data
@@ -317,17 +319,38 @@ void radio_enableRx()
     radioStatus = RX;
 }
 
-void radio_enableTx()
+int radio_enableTx()
 {
     if(config->txDisable == 1)
-        return;
+        return -EPERM;
 
+    // Called again by radio_updateConfiguration() while transmitting: unkey
+    // the PA before retuning, it is keyed again once the PLL has locked.
+    gpioDev_clear(TX_PWR_EN);   // Disable TX PA
     gpioDev_clear(RX_PWR_EN);   // Disable RX LNA
     gpioDev_set(RF_APC_SW);     // APC/TV in power control mode
     gpioDev_clear(VCOVCC_SW);   // Enable TX VCO
 
     // Set PLL frequency.
     SKY73210_setFrequency(&pll, config->txFrequency, 3);
+
+    /*
+     * Don't key the PA on an unlocked loop: where the TX VCO can't reach the
+     * frequency, as below about 410MHz on some units, it would sit at its
+     * tuning rail and radiate an off-frequency carrier. Put the loop back on
+     * the RX local oscillator, which the VCOs reach, and stay off.
+     */
+    int ret = SKY73210_waitLock(&pll, PLL_LOCK_TIMEOUT_US);
+    if(ret < 0)
+    {
+        if(radioStatus == TX)
+            C6000.stopAnalogTx();
+
+        gpioDev_set(VCOVCC_SW);
+        SKY73210_setFrequency(&pll, config->rxFrequency - IF_FREQ, 3);
+        radioStatus = OFF;
+        return ret;
+    }
 
     // Set TX output power, constrain between 1W and 5W.
     float power = static_cast < float >(config->txPower) / 1000.0f;
@@ -372,6 +395,8 @@ void radio_enableTx()
     gpioDev_set(TX_PWR_EN);     // Enable TX PA
 
     radioStatus = TX;
+
+    return 0;
 }
 
 void radio_disableRtx()
