@@ -1345,6 +1345,14 @@ sky72310_lock_test = executable('sky72310_lock_test',
                                            'tests/unit/SKY72310_lock.cpp'],
                                 kwargs  : unit_test_opts)
 
+# Built without unit_test_src: the test provides fakes of the radio, platform
+# and audio path functions OpMode_FM calls.
+rtx_fm_tx_refused_test = executable('rtx_fm_tx_refused_test',
+                                    sources : ['openrtx/src/rtx/OpMode_FM.cpp',
+                                               'openrtx/src/core/utils.c',
+                                               'tests/unit/rtx_fm_tx_refused.cpp'],
+                                    kwargs  : unit_test_opts)
+
 test('M17 Golay Unit Test',   m17_golay_test)
 test('M17 Viterbi Unit Test', m17_viterbi_test)
 test('M17 Demodulator Test',  m17_demodulator_test)
@@ -1373,3 +1381,4 @@ test('M17 Packet OpMode Test', m17_packet_opmode_test)
 test('Messages Test', messages_test)
 test('M17 SMS Source Test', m17_sms_test)
 test('SKY72310 Lock Detect Test', sky72310_lock_test)
+test('FM Refused Key-up Test', rtx_fm_tx_refused_test)
