@@ -145,12 +145,21 @@ private:
      */
     void cancelPackets();
 
+    /**
+     * Hand back the pending TX packet descriptor with PKT_STATUS_ERROR and
+     * the given error code, and go back to RX.
+     *
+     * @param error: negative error code to report.
+     */
+    void dropTxPacket(int error);
+
     // GPS update interval in superframes. Each superframe is 6 LICH frames
     // (~240 ms), so 25 superframes ≈ 6 seconds.
     static constexpr uint16_t GPS_UPDATE_TICKS = 25;
 
     bool startRx;                    ///< Flag for RX management.
     bool startTx;                    ///< Flag for TX management.
+    bool txRefused;                  ///< Radio refused to key, wait for PTT.
     bool locked;                     ///< Demodulator locked on data stream.
     bool dataValid;                  ///< Demodulated data is valid
     bool extendedCall;               ///< Extended callsign data received

@@ -47,9 +47,9 @@ static inline void setPktError(struct pktDesc *pkt, int error)
 }
 
 OpMode_M17::OpMode_M17() :
-    startRx(false), startTx(false), locked(false), dataValid(false),
-    extendedCall(false), invertTxPhase(false), invertRxPhase(false),
-    currRxPkt(nullptr), currTxPkt(nullptr)
+    startRx(false), startTx(false), txRefused(false), locked(false),
+    dataValid(false), extendedCall(false), invertTxPhase(false),
+    invertRxPhase(false), currRxPkt(nullptr), currTxPkt(nullptr)
 {
 }
 
@@ -68,6 +68,7 @@ void OpMode_M17::enable()
     extendedCall = false;
     startRx = true;
     startTx = false;
+    txRefused = false;
     pktDeframer.reset();
     cancelPackets();
 }
@@ -188,14 +189,27 @@ void OpMode_M17::offState(rtxStatus_t *const status)
     codec_stop(txAudioPath);
     audioPath_release(txAudioPath);
 
+    // A key-up refused by the radio is not retried until the PTT is released
+    bool ptt = platform_getPttStatus();
+    if ((ptt == false) && txRefused) {
+        txRefused = false;
+        startRx = true;
+    }
+
     if (startRx) {
         status->opStatus = RX;
         return;
     }
 
-    if (platform_getPttStatus() && (status->pttDisable == 0)) {
-        startTx = true;
-        status->opStatus = TX;
+    // The radio is keyed here, so that a refused key-up never shows as TX
+    if (ptt && (status->pttDisable == 0) && (txRefused == false)) {
+        if (radio_enableTx() == 0) {
+            startTx = true;
+            status->opStatus = TX;
+        } else {
+            txRefused = true;
+        }
+
         return;
     }
 
@@ -203,11 +217,25 @@ void OpMode_M17::offState(rtxStatus_t *const status)
         // Packet TX bypasses pttDisable (caller authorization via addPacketTx()
         // is sufficient), but the hard RF lockout must still be respected.
         if (status->txDisable) {
-            struct pktDesc *pkt = currTxPkt.load(std::memory_order_acquire);
-            setPktError(pkt, -EPERM);
-            currTxPkt.store(nullptr, std::memory_order_release);
+            dropTxPacket(-EPERM);
             return;
         }
+
+        struct pktDesc *pkt = currTxPkt.load(std::memory_order_acquire);
+        struct m17Packet *packet = static_cast<struct m17Packet *>(pkt->buffer);
+        size_t payloadLen = pkt->size - M17_PKT_HEADER;
+
+        if (!pktFramer.init(packet->payload, payloadLen)) {
+            dropTxPacket(-EINVAL);
+            return;
+        }
+
+        int ret = radio_enableTx();
+        if (ret < 0) {
+            dropTxPacket(ret);
+            return;
+        }
+
         startTx = false;
         status->opStatus = TX;
         return;
@@ -446,7 +474,6 @@ void OpMode_M17::txState(rtxStatus_t *const status)
 
         txAudioPath = audioPath_request(SOURCE_MIC, SINK_MCU, PRIO_TX);
         codec_startEncode(txAudioPath);
-        radio_enableTx();
 
         modulator.invertPhase(invertTxPhase);
         modulator.start();
@@ -505,18 +532,9 @@ void OpMode_M17::txPacketState(rtxStatus_t *const status)
     frame_t m17Frame;
     struct pktDesc *pkt = currTxPkt.load(std::memory_order_acquire);
 
-    // Phase 0: initialise and transmit preamble + LSF
+    // Phase 0: transmit preamble + LSF, the framer is set up by offState()
     if (!pktTxStarted) {
         struct m17Packet *packet = static_cast<struct m17Packet *>(pkt->buffer);
-        size_t payloadLen = pkt->size - M17_PKT_HEADER;
-
-        if (!pktFramer.init(packet->payload, payloadLen)) {
-            setPktError(pkt, -EINVAL);
-            currTxPkt.store(nullptr, std::memory_order_release);
-            startRx = true;
-            status->opStatus = OFF;
-            return;
-        }
 
         // Build Link Setup Frame
         LinkSetupFrame lsf;
@@ -536,7 +554,6 @@ void OpMode_M17::txPacketState(rtxStatus_t *const status)
         encoder.reset();
         encoder.encodeLsf(lsf, m17Frame);
 
-        radio_enableTx();
         modulator.invertPhase(invertTxPhase);
         modulator.start();
         modulator.sendPreamble();
@@ -592,4 +609,12 @@ void OpMode_M17::cancelPackets()
 
     pktTxStarted = false;
     pktTxLastSent = false;
+}
+
+void OpMode_M17::dropTxPacket(int error)
+{
+    struct pktDesc *pkt = currTxPkt.exchange(nullptr,
+                                             std::memory_order_acq_rel);
+    setPktError(pkt, error);
+    startRx = true;
 }
