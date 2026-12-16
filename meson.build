@@ -1046,6 +1046,11 @@ uf2conv     = find_program('scripts/uf2conv.py',               required:false, d
 dfu_convert = find_program('scripts/dfu-convert.py',           required:false, disabler:true)
 cs7000_wrap = find_program('scripts/cs7000_wrap.py',           required:false, disabler:true)
 
+# west init -l makes the parent of this repository the west topdir. The Zephyr
+# targets build against different Zephyr trees in it, so each one sets
+# ZEPHYR_BASE rather than relying on the workspace's zephyr.base.
+west_topdir = import('fs').parent(meson.project_source_root())
+
 cm4_targets = []
 cm7_targets = []
 linux_targets = []
@@ -1081,7 +1086,8 @@ foreach t : targets
                           command : [west,
                                     'build',
                                     '-b', 'ttwrplus',
-                                    '-d', '.', '..'])
+                                    '-d', '.', '..'],
+                          env     : {'ZEPHYR_BASE' : west_topdir / 'zephyr'})
 
       uf2 = custom_target(name+'_uf2',
                           input   : bin,
@@ -1110,7 +1116,8 @@ foreach t : targets
                           command : [west,
                                     'build',
                                     '-b', 'c62',
-                                    '-d', '.', '..'])
+                                    '-d', '.', '..'],
+                          env     : {'ZEPHYR_BASE' : west_topdir / 'zephyr-listenai'})
   else
 
     target_opts = t['opts']
