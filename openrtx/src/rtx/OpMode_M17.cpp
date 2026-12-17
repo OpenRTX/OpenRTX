@@ -201,15 +201,15 @@ void OpMode_M17::offState(rtxStatus_t *const status)
     if (currTxPkt != nullptr) {
         // Packet TX bypasses pttDisable (caller authorization via addPacketTx()
         // is sufficient), but the hard RF lockout must still be respected.
-        if (status->txDisable == 0) {
+        if (status->txDisable) {
+            struct pktDesc *pkt = currTxPkt.load(std::memory_order_acquire);
+            setPktError(pkt, -EPERM);
+            currTxPkt.store(nullptr, std::memory_order_release);
+        } else {
             startTx = false;
             status->opStatus = TX;
             return;
         }
-
-        struct pktDesc *pkt = currTxPkt.load(std::memory_order_acquire);
-        setPktError(pkt, -EPERM);
-        currTxPkt.store(nullptr, std::memory_order_release);
     }
 
     // Nothing can be transmitted: PTT was released or TX got inhibited before
