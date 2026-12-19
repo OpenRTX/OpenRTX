@@ -1,0 +1,185 @@
+# SPDX-FileCopyrightText: Copyright 2026 OpenRTX Contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Keeps the C62's DSP firmware pin (C62_DSP_FIRMWARE_URL/SHA256 in
+# platform/targets/c62/CMakeLists.txt) on the newest csk6-dsp-fw release,
+# prereleases included. When a newer release has dsp_firmware.bin and its
+# .sha256, this downloads both, checks the image against the hash, and opens
+# (or updates) one pull request moving the pin to it. Until there is such a
+# release it does nothing.
+#
+# Only GITHUB_TOKEN is used: no cross-repository secret. Its pushes start no
+# workflow, and the pull_request runs of a pull request it opens wait for a
+# maintainer to approve them. So it also starts "Build and test" on the bump
+# branch with workflow_dispatch, which GITHUB_TOKEN may do: the openrtx-c62
+# artifact is there without waiting, though those checks are not listed on
+# the pull request.
+#
+# Schedules and workflow_dispatch only run from the default branch, so this
+# file lives there and checks out the branch that carries the C62 target.
+# Repository variables (or the dispatch inputs) override the defaults:
+#   C62_DSP_REPO           csk6-dsp-fw repository, owner/name
+#   C62_DSP_TARGET_BRANCH  branch with platform/targets/c62
+name: "C62 DSP firmware"
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to pin (default: the newest release)"
+        required: false
+      dsp_repo:
+        description: "csk6-dsp-fw repository (default: vars.C62_DSP_REPO or OpenRTX/csk6-dsp-fw)"
+        required: false
+      target_branch:
+        description: "Branch to update (default: vars.C62_DSP_TARGET_BRANCH or Retevis-c62)"
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: write        # start "Build and test" on the bump branch
+      contents: write       # push the bump branch
+      pull-requests: write  # open or update the pull request
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}  # never a fork's parent
+      DSP_REPO: ${{ inputs.dsp_repo || vars.C62_DSP_REPO || 'OpenRTX/csk6-dsp-fw' }}
+      TARGET_BRANCH: ${{ inputs.target_branch || vars.C62_DSP_TARGET_BRANCH || 'Retevis-c62' }}
+      TAG: ${{ inputs.tag }}
+      CMAKE_FILE: platform/targets/c62/CMakeLists.txt
+    steps:
+      - name: Find the release
+        id: release
+        run: |
+          if [[ ! $DSP_REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+              echo "::error::C62_DSP_REPO must be owner/name, not '$DSP_REPO'"
+              exit 1
+          fi
+          if [ -z "$TAG" ]; then
+              # Newest first; drafts are invisible here, and a release
+              # without both files is not finished.
+              TAG=$(gh api "repos/$DSP_REPO/releases?per_page=30" --jq '
+                  [.[] | select(.draft | not)
+                       | select(any(.assets[]; .name == "dsp_firmware.bin"))
+                       | select(any(.assets[]; .name == "dsp_firmware.bin.sha256"))
+                  ][0].tag_name // empty')
+          fi
+          if [ -z "$TAG" ]; then
+              echo "::notice::$DSP_REPO has no release with dsp_firmware.bin yet"
+              echo "found=false" >> "$GITHUB_OUTPUT"
+              exit 0
+          fi
+          if [[ ! $TAG =~ ^v[0-9A-Za-z.+-]+$ ]]; then
+              echo "::error::Unexpected release tag '$TAG' in $DSP_REPO"
+              exit 1
+          fi
+          base="https://github.com/$DSP_REPO/releases/download/$TAG"
+          mkdir "$RUNNER_TEMP/dsp"
+          cd "$RUNNER_TEMP/dsp"
+          curl -fsSL --retry 3 -o dsp_firmware.bin "$base/dsp_firmware.bin"
+          curl -fsSL --retry 3 -o dsp_firmware.bin.sha256 "$base/dsp_firmware.bin.sha256"
+          if ! grep -qxE '[0-9a-f]{64}  dsp_firmware\.bin' dsp_firmware.bin.sha256; then
+              echo "::error::Unexpected dsp_firmware.bin.sha256: $(head -c 200 dsp_firmware.bin.sha256)"
+              exit 1
+          fi
+          sha256sum -c dsp_firmware.bin.sha256
+          {
+              echo "found=true"
+              echo "tag=$TAG"
+              echo "url=$base/dsp_firmware.bin"
+              echo "sha256=$(cut -d' ' -f1 dsp_firmware.bin.sha256)"
+              echo "size=$(stat -c %s dsp_firmware.bin)"
+              echo "branch=bot/c62-dsp-firmware/$TARGET_BRANCH"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: steps.release.outputs.found == 'true'
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+
+      - name: Update the pin
+        id: pin
+        if: steps.release.outputs.found == 'true'
+        env:
+          URL: ${{ steps.release.outputs.url }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+        run: |
+          perl -0pi -e '
+              s/(set\(C62_DSP_FIRMWARE_URL\s+")[^"]*"/$1$ENV{URL}"/ or die "no C62_DSP_FIRMWARE_URL\n";
+              s/(set\(C62_DSP_FIRMWARE_SHA256\s+")[^"]*"/$1$ENV{SHA256}"/ or die "no C62_DSP_FIRMWARE_SHA256\n";
+          ' "$CMAKE_FILE"
+          if git diff --quiet; then
+              echo "$TARGET_BRANCH already pins $URL"
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+              git diff
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push the bump branch and open or update the pull request
+        if: steps.pin.outputs.changed == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          URL: ${{ steps.release.outputs.url }}
+          SHA256: ${{ steps.release.outputs.sha256 }}
+          SIZE: ${{ steps.release.outputs.size }}
+          BRANCH: ${{ steps.release.outputs.branch }}
+        run: |
+          title="c62: update the DSP firmware to csk6-dsp-fw $RELEASE_TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -a -F - <<EOF
+          $title
+
+          https://github.com/$DSP_REPO/releases/tag/$RELEASE_TAG
+          sha256 $SHA256, $SIZE bytes.
+          EOF
+
+          # The branch belongs to this workflow: replace it unless it already
+          # holds the same change on the same base.
+          if git fetch -q --depth=2 origin "refs/heads/$BRANCH:refs/remotes/origin/bump" 2>/dev/null &&
+             [ "$(git rev-parse origin/bump^)" = "$(git rev-parse HEAD^)" ] &&
+             git diff --quiet origin/bump HEAD; then
+              echo "$BRANCH is up to date"
+              pushed=false
+          else
+              git push -f origin "HEAD:refs/heads/$BRANCH"
+              pushed=true
+          fi
+
+          body=$(cat <<EOF
+          Moves the C62 DSP firmware pin to [$DSP_REPO $RELEASE_TAG](https://github.com/$DSP_REPO/releases/tag/$RELEASE_TAG).
+
+          | | |
+          |---|---|
+          | \`C62_DSP_FIRMWARE_URL\` | $URL |
+          | \`C62_DSP_FIRMWARE_SHA256\` | \`$SHA256\` |
+          | size | $SIZE bytes |
+
+          The workflow downloaded the image and checked it against the release's \`dsp_firmware.bin.sha256\`. The \`build-c62\` job's \`openrtx-c62\` artifact carries this \`dsp_firmware.bin\` next to \`zephyr.bin\`; flash it at \`0x100000\`.
+
+          Opened by \`.github/workflows/c62-dsp-firmware.yml\` ([run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)). It updates this pull request when a newer release appears.
+          EOF
+          )
+          pr=$(gh pr list --head "$BRANCH" --base "$TARGET_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+              gh pr edit "$pr" --title "$title" --body "$body"
+          else
+              gh pr create --head "$BRANCH" --base "$TARGET_BRANCH" --title "$title" --body "$body"
+          fi
+
+          # Pushes with GITHUB_TOKEN start no workflow; workflow_dispatch does.
+          if [ "$pushed" = true ]; then
+              gh workflow run main.yml --ref "$BRANCH"
+          fi
