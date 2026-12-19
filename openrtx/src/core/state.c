@@ -169,8 +169,8 @@ void state_init()
      * bands of the radio: the UI then refuses every step from there, yet
      * nothing stops a transmission on it. Fall back to the default channel.
      */
-    if ((!utils_freqInBand(state.channel.rx_frequency))
-        || (!utils_freqInBand(state.channel.tx_frequency)))
+    if ((!freqInBand(state.channel.rx_frequency))
+        || (!freqInBand(state.channel.tx_frequency)))
         state.channel = cps_getDefaultChannel();
 
     /*
