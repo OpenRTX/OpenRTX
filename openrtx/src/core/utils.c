@@ -42,12 +42,12 @@ uint8_t interpCalParameter(const freq_t freq, const freq_t *calPoints,
     return interpValue;
 }
 
-bool utils_freqInBand(const freq_t freq)
+bool freqInBand(const freq_t freq)
 {
     const hwInfo_t *hwinfo = platform_getHwInfo();
 
     if ((!hwinfo->vhf_band) && (!hwinfo->uhf_band))
-        return true;
+        return false;
 
     // hwInfo_t frequencies are in MHz
     if ((hwinfo->vhf_band) && (freq >= (hwinfo->vhf_minFreq * 1000000U))

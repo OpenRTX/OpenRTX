@@ -57,12 +57,14 @@ uint8_t interpCalParameter(const freq_t freq, const freq_t *calPoints,
 
 /**
  * Check whether a frequency lies in one of the bands declared by the hardware.
- * A target that declares no band at all is not restricted.
+ * A target that declares no band at all accepts no frequency: this is a
+ * deliberate fault, a reminder that support is needed for radios whose
+ * working frequency is not VHF or UHF.
  *
  * @param freq: frequency, in Hz.
  * @return true if the frequency is within one of the bands of the radio.
  */
-bool utils_freqInBand(const freq_t freq);
+bool freqInBand(const freq_t freq);
 
 /**
  * Convert a 4 byte BCD number to a 32-bit unsigned integer one.
