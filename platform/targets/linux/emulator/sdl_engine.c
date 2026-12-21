@@ -5,6 +5,7 @@
  */
 
 #include <stdlib.h>
+#include <unistd.h>
 #include <pthread.h>
 #include "core/state.h"
 #include "sdl_engine.h"
@@ -341,6 +342,8 @@ void sdlEngine_run()
             SDL_RenderCopy(renderer, displayTexture, NULL, NULL);
             SDL_RenderPresent(renderer);
         }
+
+        usleep(10000);
     }
 
     printf("Terminating SDL display emulator, goodbye!\n");
