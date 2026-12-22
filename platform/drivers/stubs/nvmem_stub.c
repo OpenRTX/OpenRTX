@@ -6,6 +6,15 @@
 
 #include "interfaces/nvmem.h"
 
+/*
+ * No nonvolatile memory areas: settings and VFO loaded through the
+ * nvmem_access.c functions fail and fall back to the defaults.
+ */
+const struct nvmTable nvmTab = {
+    .areas = NULL,
+    .nbAreas = 0,
+};
+
 void nvm_init()
 {
 
