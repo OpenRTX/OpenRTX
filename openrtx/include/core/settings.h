@@ -47,6 +47,15 @@ typedef enum
 }
 display_timer_t;
 
+/**
+ * CW keyer speed range, in words per minute.
+ */
+enum cwSpeed
+{
+    CW_WPM_MIN = 5,
+    CW_WPM_MAX = 50,
+};
+
 struct oldSettings
 {
     uint8_t brightness;           // Display brightness
@@ -97,6 +106,12 @@ struct settings
              m17_can_rx      : 1,  ///< Check M17 CAN on RX
              showBatteryIcon : 1,  ///< Battery display true: icon, false: percentage
              _reserved       : 19; ///< Reserved for future use, keep set to 0
+    uint8_t  cw_wpm          : 6,  ///< CW keyer speed, in words per minute
+             cw_emission     : 1,  ///< CW emission, enum cwEmission
+             cw_breakin      : 1;  ///< CW keying transmits
+    uint8_t  cw_reverse      : 1,  ///< CW dit and dah paddles swapped
+             cw_straight     : 1,  ///< CW straight key on the dit contact
+             _reserved_cw    : 6;  ///< Reserved for future use, keep set to 0
 }
 __attribute__((packed));
 
@@ -119,6 +134,12 @@ static const struct settings default_settings =
     false,                        // Don't update RTC with GPS
     false,                        // Do not check M17 CAN on RX
     false,                        // No battery icon
+    0,                            // not used
+    20,                           // CW keyer at 20 WPM
+    0,                            // CW emission A1A
+    1,                            // CW break-in on
+    0,                            // CW paddles not swapped
+    0,                            // CW paddles, not a straight key
     0,                            // not used
 };
 
