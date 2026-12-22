@@ -135,6 +135,10 @@ void FrameDecoder::decodeLSF(const softFrame_t &soft)
     std::array<uint8_t, sizeof(LinkSetupFrame)> tmp;
     viterbi.decodePunctured<PAYLOAD_BITS>(payload, tmp, LSF_PUNCTURE);
     memcpy(&lsf.data, tmp.data(), tmp.size());
+
+    // An LSF starts a new transmission: LICH segments collected so far
+    // belong to the previous one
+    lsfSegmentMap = 0;
 }
 
 void FrameDecoder::decodePacket(const softFrame_t &soft)
@@ -179,10 +183,11 @@ void FrameDecoder::decodeStream(const softFrame_t &soft)
         // Mark this segment as present
         lsfSegmentMap |= 1 << segmentNum;
 
-        // Check if we have received all the six LICH segments
-        if (lsfSegmentMap == 0x3F) {
-            if (lsfFromLich.valid())
-                lsf = lsfFromLich;
+        // META may change at a superframe boundary: six segments taken from two
+        // superframes then fail the CRC. Keep them in that case, newer ones
+        // overwrite them until all six are from the same superframe.
+        if ((lsfSegmentMap == 0x3F) && lsfFromLich.valid()) {
+            lsf = lsfFromLich;
             lsfSegmentMap = 0;
             lsfFromLich.clear();
         }
