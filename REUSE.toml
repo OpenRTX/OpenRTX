@@ -91,15 +91,6 @@ SPDX-FileCopyrightText = "2012 STMicroelectronics"
 
 [[annotations]]
 path = [
-    "platform/mcu/MK22FN512xxx12/drivers/usb/**/*",
-    "platform/mcu/MK22FN512xxx12/drivers/usb_vcom.c"
-]
-precedence = "aggregate"
-SPDX-License-Identifier = "BSD-3-Clause"
-SPDX-FileCopyrightText = "Freescale Semiconductor, Inc.; NXP"
-
-[[annotations]]
-path = [
     "platform/mcu/CMSIS/Device/ST/STM32F4xx/Include/**/*",
     "platform/mcu/CMSIS/Device/ST/STM32H7xx/Source/system_stm32h7xx.c"
 ]
