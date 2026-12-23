@@ -154,7 +154,6 @@ platform/drivers/NVM/nvmem_Mod17.c
 platform/drivers/NVM/nvmem_settings_MDx.c
 platform/drivers/NVM/nvmem_ttwrplus.c
 platform/drivers/USB/usb_MDx.cpp
-platform/drivers/USB/usb_descriptors.c
 platform/drivers/audio/Cx000_dac.cpp
 platform/drivers/audio/Cx000_dac.h
 platform/drivers/audio/MAX9814_Mod17.cpp
