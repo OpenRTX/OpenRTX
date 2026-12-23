@@ -146,16 +146,9 @@ static uint16_t toneWord(const struct BK4819 *dev, uint16_t freq)
 static uint16_t readReg(const struct BK4819 *dev, uint8_t reg)
 {
     const uint8_t cmd = reg | BK4819_REG_READ;
-    uint8_t rx[2];
+    uint8_t rx[2] = { 0 };
 
-    gpioPin_clear(&dev->scn);
-    delayUs(1);
-
-    spiBus_send(dev->spi, &cmd, 1);
-    spiBus_receive(dev->spi, rx, sizeof(rx));
-
-    delayUs(1);
-    gpioPin_set(&dev->scn);
+    spiDev_writeThenReadLocked(&dev->spi, &cmd, 1, rx, sizeof(rx));
 
     return ((uint16_t)rx[0] << 8) | rx[1];
 }
@@ -169,36 +162,29 @@ static uint16_t readReg(const struct BK4819 *dev, uint8_t reg)
  */
 static void writeReg(const struct BK4819 *dev, uint8_t reg, uint16_t data)
 {
-    const uint8_t cmd = reg | BK4819_REG_WRITE;
-    const uint8_t tx[2] = {
+    const uint8_t tx[3] = {
+        reg | BK4819_REG_WRITE,
         (data >> 8) & 0xFF,
         data & 0xFF,
     };
 
-    gpioPin_clear(&dev->scn);
-    delayUs(1);
-
-    spiBus_send(dev->spi, &cmd, 1);
-    spiBus_send(dev->spi, tx, sizeof(tx));
-
-    delayUs(1);
-    gpioPin_set(&dev->scn);
+    spiDev_writeLocked(&dev->spi, tx, sizeof(tx));
 }
 
 uint16_t bk4819_readReg(const struct BK4819 *dev, uint8_t reg)
 {
-    spiBus_lock(dev->spi);
+    spiDev_lock(&dev->spi);
     uint16_t value = readReg(dev, reg);
-    spiBus_release(dev->spi);
+    spiDev_release(&dev->spi);
 
     return value;
 }
 
 void bk4819_writeReg(const struct BK4819 *dev, uint8_t reg, uint16_t data)
 {
-    spiBus_lock(dev->spi);
+    spiDev_lock(&dev->spi);
     writeReg(dev, reg, data);
-    spiBus_release(dev->spi);
+    spiDev_release(&dev->spi);
 }
 
 void bk4819_maskSetRegister(const struct BK4819 *dev, uint8_t reg,
@@ -206,10 +192,10 @@ void bk4819_maskSetRegister(const struct BK4819 *dev, uint8_t reg,
 {
     // The bus is held across the read and the write, so that another thread
     // can't change the register in between
-    spiBus_lock(dev->spi);
+    spiDev_lock(&dev->spi);
     uint16_t current = readReg(dev, reg);
     writeReg(dev, reg, (current & ~mask) | (value & mask));
-    spiBus_release(dev->spi);
+    spiDev_release(&dev->spi);
 }
 
 int bk4819_init(const struct BK4819 *dev)

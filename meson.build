@@ -1281,6 +1281,7 @@ c62_calib_test = executable('c62_calib_test',
 
 bk4819_test = executable('bk4819_test',
                          sources : ['tests/unit/BK4819.cpp',
+                                    'openrtx/src/core/spi_device.c',
                                     'platform/drivers/baseband/BK4819.c',
                                     'platform/drivers/GPIO/gpio_bk4819.c',
                                     'platform/mcu/x86_64/drivers/delays.c'],
