@@ -184,6 +184,7 @@ void radio_enableTx()
     // Set frequency and enable AT1846S TX
     at1846s.setFrequency(config->txFrequency);
     at1846s.setFuncMode(AT1846S_FuncMode::TX);
+    at1846s.unmuteRxOutput();   // The same bit mutes the mic in TX
 
     // Set APC voltage
     DAC0->DAT[0].DATH = (apcVoltage >> 8) & 0xFF;

@@ -147,7 +147,7 @@ void gpio_setOutputSpeed(const void *port, uint8_t pin, enum Speed spd)
 static int gpioApi_mode(const struct gpioDev *dev, const uint8_t pin,
                         const uint16_t mode)
 {
-    if(pin > 15)
+    if(pin > 31)
         return -EINVAL;
 
     gpio_setMode((void *) dev->priv, pin, mode);
