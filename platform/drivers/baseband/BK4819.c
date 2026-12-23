@@ -222,9 +222,9 @@ int bk4819_init(const struct BK4819 *dev)
     if (dev->cfg->xtal != BK4819_XTAL_26M)
         return -ENOTSUP;
 
-    /* Configure CS as output, idle high */
-    gpioPin_setMode(&dev->scn, OUTPUT);
-    gpioPin_set(&dev->scn);
+    int ret = spiDev_init(&dev->spi);
+    if (ret != 0)
+        return ret;
 
     /*
      * This runs once, at startup, before anything else uses the bus: its

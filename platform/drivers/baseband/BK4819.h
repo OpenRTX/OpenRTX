@@ -98,7 +98,8 @@ struct BK4819 {
  *
  * @param dev: pointer to device data.
  * @return 0 on success, -ENOTSUP for a reference other than 26 MHz: the
- * register that selects it is not published.
+ * register that selects it is not published. Another negative error code if
+ * the chip select pin can't be set up.
  */
 int bk4819_init(const struct BK4819 *dev);
 
