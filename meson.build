@@ -151,6 +151,13 @@ endif
 # XPowersLib, library for x-powers power management series
 xpowerslib_proj = subproject('XPowersLib')
 
+# TinyUSB, USB device stack: source lists, built per MCU below
+tinyusb_proj       = subproject('tinyusb')
+tinyusb_inc        = tinyusb_proj.get_variable('tinyusb_inc')
+tinyusb_device_src = tinyusb_proj.get_variable('tinyusb_device_src')
+tinyusb_dwc2_src   = tinyusb_proj.get_variable('tinyusb_dwc2_src')
+tinyusb_ci_fs_src  = tinyusb_proj.get_variable('tinyusb_ci_fs_src')
+
 ##
 ## RTOS
 ##
@@ -216,22 +223,20 @@ gdx_inc = ['platform/targets/GDx']
 ##
 
 ##
+## Virtual serial port on TinyUSB, for the MCUs running Miosix
+##
+
+vcom_tinyusb_src = ['platform/drivers/USB/tusb_os_miosix.cpp',
+                    'platform/drivers/USB/usb_descriptors.c',
+                    'platform/drivers/USB/vcom_tinyusb.cpp']
+
+##
 ## STM32F405
 ##
 
 stm32f405_src = ['platform/mcu/STM32F4xx/boot/startup.cpp',
                  'platform/mcu/STM32F4xx/boot/bsp.cpp',
                  'platform/mcu/STM32F4xx/boot/libc_integration.cpp',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_bsp.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_core.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_dcd.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_dcd_int.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_desc.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_core.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_ioreq.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_req.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_usr.c',
-                 'platform/mcu/STM32F4xx/drivers/usb_vcom.c',
                  'platform/mcu/STM32F4xx/drivers/delays.cpp',
                  'platform/mcu/STM32F4xx/drivers/rtc.c',
                  'platform/mcu/STM32F4xx/drivers/USART3.cpp',
@@ -252,10 +257,15 @@ stm32f405_src = ['platform/mcu/STM32F4xx/boot/startup.cpp',
 stm32f405_inc = ['platform/mcu/CMSIS/Include',
                  'platform/mcu/CMSIS/Device/ST/STM32F4xx/Include',
                  'platform/mcu/STM32F4xx',
-                 'platform/mcu/STM32F4xx/drivers',
-                 'platform/mcu/STM32F4xx/drivers/usb']
+                 'platform/mcu/STM32F4xx/drivers']
 
 stm32f405_def = {'STM32F405xx': '', 'HSE_VALUE':'8000000'}
+
+# USB: TinyUSB's DWC2 driver on the OTG FS port, a virtual serial port on top
+stm32f405_src += tinyusb_device_src + tinyusb_dwc2_src + vcom_tinyusb_src
+stm32f405_src += ['platform/drivers/USB/usb_stm32f4.cpp']
+stm32f405_inc += [tinyusb_inc, 'platform/drivers/USB']
+stm32f405_def += {'CFG_TUSB_MCU': 'OPT_MCU_STM32F4'}
 
 stm32f405_src += miosix_cm4f_src
 stm32f405_inc += miosix_cm4f_inc
@@ -271,13 +281,6 @@ mk22fn512_src = ['platform/mcu/MK22FN512xxx12/boot/startup.cpp',
                  'platform/mcu/MK22FN512xxx12/drivers/delays.cpp',
                  'platform/mcu/MK22FN512xxx12/drivers/I2C0.c',
                  'platform/mcu/MK22FN512xxx12/drivers/rng.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_cdc_acm.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_ch9.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_dci.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_descriptor.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_khci.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_osa_bm.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb_vcom.c',
                  'platform/drivers/SPI/spi_mk22.c',
                  'platform/drivers/GPIO/gpio_mk22.c',
                  'platform/mcu/CMSIS/Device/NXP/MK22FN512xxx12/Source/system_MK22F51212.c']
@@ -288,6 +291,15 @@ mk22fn512_inc = ['platform/mcu/CMSIS/Include',
                  'platform/mcu/MK22FN512xxx12/drivers']
 
 mk22fn512_def = {'MK22FN512xx': ''}
+
+# USB: TinyUSB's ChipIdea driver, a virtual serial port on top
+mk22fn512_src += tinyusb_device_src + tinyusb_ci_fs_src + vcom_tinyusb_src
+mk22fn512_src += ['platform/drivers/USB/usb_mk22.cpp']
+mk22fn512_inc += [tinyusb_inc, 'platform/drivers/USB']
+mk22fn512_def += {'CFG_TUSB_MCU': 'OPT_MCU_KINETIS_K'}
+
+# NXP's CDC example IDs, which these radios have always reported
+mk22fn512_def += {'CONFIG_USB_VID': '0x1FC9', 'CONFIG_USB_PID': '0x0094'}
 
 mk22fn512_src += miosix_cm4f_src
 mk22fn512_inc += miosix_cm4f_inc
@@ -318,6 +330,12 @@ stm32h743_inc = ['platform/mcu/CMSIS/Include',
                  'platform/mcu/STM32H7xx/drivers']
 
 stm32h743_def = {'STM32H743xx': '', 'HSE_VALUE':'25000000'}
+
+# USB: TinyUSB's DWC2 driver on the OTG FS port, a virtual serial port on top
+stm32h743_src += tinyusb_device_src + tinyusb_dwc2_src + vcom_tinyusb_src
+stm32h743_src += ['platform/drivers/USB/usb_stm32h7.cpp']
+stm32h743_inc += [tinyusb_inc, 'platform/drivers/USB']
+stm32h743_def += {'CFG_TUSB_MCU': 'OPT_MCU_STM32H7'}
 
 stm32h743_src += miosix_cm7_src
 stm32h743_inc += miosix_cm7_inc
@@ -1344,6 +1362,21 @@ m17_sms_test = executable('m17_sms_test',
                                      'tests/unit/m17_sms.cpp'],
                           kwargs  : unit_test_opts)
 
+# The port on the real TinyUSB stack, against a simulated USB controller
+vcom_tinyusb_test = executable('vcom_tinyusb_test',
+                               sources             : tinyusb_device_src
+                                                   + ['platform/drivers/USB/usb_descriptors.c',
+                                                      'platform/drivers/USB/vcom_tinyusb.cpp',
+                                                      'platform/mcu/x86_64/drivers/delays.c',
+                                                      'tests/unit/vcom_tinyusb.cpp'],
+                               include_directories : unit_test_opts['include_directories']
+                                                   + ['platform/drivers/USB'],
+                               dependencies        : [threads_dep, catch2_dep,
+                                                      declare_dependency(include_directories : tinyusb_inc)],
+                               c_args              : linux_c_args + ['-DCFG_TUSB_MCU=OPT_MCU_STM32F4'],
+                               cpp_args            : linux_cpp_args + ['-DCFG_TUSB_MCU=OPT_MCU_STM32F4'],
+                               link_args           : linux_l_args + ['-Wl,--wrap=tud_cdc_n_write'])
+
 test('M17 Golay Unit Test',   m17_golay_test)
 test('M17 Viterbi Unit Test', m17_viterbi_test)
 test('M17 Demodulator Test',  m17_demodulator_test)
@@ -1372,3 +1405,4 @@ test('M17 Packet OpMode Test', m17_packet_opmode_test)
 test('M17 OpMode PTT Test', m17_opmode_ptt_test)
 test('Messages Test', messages_test)
 test('M17 SMS Source Test', m17_sms_test)
+test('USB Virtual Serial Port Test', vcom_tinyusb_test)
