@@ -281,13 +281,6 @@ mk22fn512_src = ['platform/mcu/MK22FN512xxx12/boot/startup.cpp',
                  'platform/mcu/MK22FN512xxx12/drivers/delays.cpp',
                  'platform/mcu/MK22FN512xxx12/drivers/I2C0.c',
                  'platform/mcu/MK22FN512xxx12/drivers/rng.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_cdc_acm.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_ch9.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_dci.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_descriptor.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_device_khci.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb/usb_osa_bm.c',
-                 'platform/mcu/MK22FN512xxx12/drivers/usb_vcom.c',
                  'platform/drivers/SPI/spi_mk22.c',
                  'platform/drivers/GPIO/gpio_mk22.c',
                  'platform/mcu/CMSIS/Device/NXP/MK22FN512xxx12/Source/system_MK22F51212.c']
@@ -298,6 +291,15 @@ mk22fn512_inc = ['platform/mcu/CMSIS/Include',
                  'platform/mcu/MK22FN512xxx12/drivers']
 
 mk22fn512_def = {'MK22FN512xx': ''}
+
+# USB: TinyUSB's ChipIdea driver, a virtual serial port on top
+mk22fn512_src += tinyusb_device_src + tinyusb_ci_fs_src + vcom_tinyusb_src
+mk22fn512_src += ['platform/drivers/USB/usb_mk22.cpp']
+mk22fn512_inc += [tinyusb_inc, 'platform/drivers/USB']
+mk22fn512_def += {'CFG_TUSB_MCU': 'OPT_MCU_KINETIS_K'}
+
+# NXP's CDC example IDs, which these radios have always reported
+mk22fn512_def += {'CONFIG_USB_VID': '0x1FC9', 'CONFIG_USB_PID': '0x0094'}
 
 mk22fn512_src += miosix_cm4f_src
 mk22fn512_inc += miosix_cm4f_inc
