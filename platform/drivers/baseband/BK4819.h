@@ -15,8 +15,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
-#include "peripherals/gpio.h"
-#include "peripherals/spi.h"
+#include "core/spi_device.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -84,17 +83,13 @@ struct BK4819Cfg {
  * BK4819 device data.
  *
  * Register access happens over the chip's 3-wire, SPI-like serial bus
- * (clock and bidirectional data), accessed through the generic struct
- * spiBus interface of peripherals/spi.h. This makes the driver hardware
- * agnostic: any target can provide its own SPI implementation (e.g. a
- * bitbang driver) as long as it conforms to the spiBus interface.
- *
- * Chip select is toggled directly by this driver, since the generic SPI
- * transfer function does not manage it.
+ * (clock and bidirectional data), accessed through the generic SPI device
+ * interface of core/spi_device.h. This makes the driver hardware agnostic:
+ * any target can provide its own spiBus implementation, e.g. a bitbang
+ * driver. The bus has to be initialised before bk4819_init().
  */
 struct BK4819 {
-    const struct spiBus *spi;    ///< SPI bus
-    struct gpioPin scn;          ///< Chip select, active low
+    const struct spiDev spi;     ///< SPI bus and chip select
     const struct BK4819Cfg *cfg; ///< Board configuration
 };
 
@@ -103,7 +98,8 @@ struct BK4819 {
  *
  * @param dev: pointer to device data.
  * @return 0 on success, -ENOTSUP for a reference other than 26 MHz: the
- * register that selects it is not published.
+ * register that selects it is not published. Another negative error code if
+ * the chip select pin can't be set up.
  */
 int bk4819_init(const struct BK4819 *dev);
 

@@ -145,9 +145,8 @@ static const struct BK4819Cfg testCfg = {
 };
 
 static const struct BK4819 dev = {
-    &fakeSpi,         // spi
-    { &fakePort, 0 }, // scn
-    &testCfg,         // cfg
+    { &fakeSpi, { &fakePort, 0 } }, // spi
+    &testCfg,                       // cfg
 };
 
 static const struct BK4819Cfg cfg25M6 = {
@@ -161,9 +160,8 @@ static const struct BK4819Cfg cfg25M6 = {
 
 /** A board with a 25.6 MHz reference, of the other family of constants. */
 static const struct BK4819 dev25M6 = {
-    &fakeSpi,         // spi
-    { &fakePort, 0 }, // scn
-    &cfg25M6,         // cfg
+    { &fakeSpi, { &fakePort, 0 } }, // spi
+    &cfg25M6,                       // cfg
 };
 
 /**

@@ -40,8 +40,7 @@ static const struct BK4819Cfg c62_bk4819Cfg = {
 };
 
 const struct BK4819 c62_bk4819 = {
-    .spi = &c62_bk4819_spi,
-    .scn = { BK4819_SCN },
+    .spi = { .bus = &c62_bk4819_spi, .cs = { BK4819_SCN } },
     .cfg = &c62_bk4819Cfg,
 };
 
