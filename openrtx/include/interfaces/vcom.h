@@ -28,17 +28,23 @@ extern "C" {
 int vcom_init();
 
 /**
- * Write a block of data, waiting until it has been handed to the host.
+ * Write a block of data, waiting for room while the host reads. Data from
+ * two threads does not mix. A block cut short by a timeout leaves its first
+ * part with the host.
  *
  * @param buf: data to write.
  * @param len: number of bytes to write.
- * @return the number of bytes written, or a negative error code when the
- * data could not be sent, for example because no host is reading.
+ * @return the number of bytes written, or a negative error code:
+ * -ENOTCONN when no host is using the port, -ETIMEDOUT when the host
+ * stopped reading. After a timeout writes fail at once until it reads again
+ * or, if it keeps DTR low, sends something.
  */
 ssize_t vcom_writeBlock(const void *buf, size_t len);
 
 /**
- * Read the data received from the host so far, without waiting.
+ * Read the data received from the host so far, without waiting. Only for
+ * threads of normal or low priority: a USB port loses data to a reader that
+ * preempts the thread receiving it.
  *
  * @param buf: buffer for the data.
  * @param len: size of the buffer, in bytes.
