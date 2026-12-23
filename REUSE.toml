@@ -84,7 +84,6 @@ SPDX-License-Identifier = "Apache-2.0" # It's unclear if this older version is a
 
 [[annotations]]
 path = [
-    "platform/mcu/STM32F4xx/drivers/usb/**/*",
     "platform/mcu/CMSIS/Device/ST/STM32F4xx/Source/system_stm32f4xx.c"
 ]
 SPDX-License-Identifier = "LicenseRef-MCD-ST-Liberty-SW-V2"

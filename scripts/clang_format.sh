@@ -318,7 +318,6 @@ EXCLUDE_DIRS=$(cat <<-EOF
 lib
 platform/mcu/CMSIS
 platform/mcu/MK22FN512xxx12/drivers/usb
-platform/mcu/STM32F4xx/drivers/usb
 openrtx/include/fonts
 scripts
 subprojects
