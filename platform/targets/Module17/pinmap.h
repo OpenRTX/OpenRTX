@@ -56,4 +56,8 @@
 #define SOFTPOT_RX      0x2E
 #define SOFTPOT_TX      0x2F
 
+/* USB OTG FS */
+#define USB_DN          GPIOA,11
+#define USB_DP          GPIOA,12
+
 #endif /* PINMAP_H */

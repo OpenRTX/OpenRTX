@@ -108,4 +108,8 @@
 #define GPS_EN   GPIOD,8
 #define GPS_DATA GPIOD,9
 
+/* USB OTG FS */
+#define USB_DN GPIOA,11
+#define USB_DP GPIOA,12
+
 #endif /* PINMAP_H */

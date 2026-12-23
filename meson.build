@@ -237,16 +237,6 @@ vcom_tinyusb_src = ['platform/drivers/USB/tusb_os_miosix.cpp',
 stm32f405_src = ['platform/mcu/STM32F4xx/boot/startup.cpp',
                  'platform/mcu/STM32F4xx/boot/bsp.cpp',
                  'platform/mcu/STM32F4xx/boot/libc_integration.cpp',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_bsp.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_core.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_dcd.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usb_dcd_int.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_desc.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_core.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_ioreq.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_req.c',
-                 'platform/mcu/STM32F4xx/drivers/usb/usbd_usr.c',
-                 'platform/mcu/STM32F4xx/drivers/usb_vcom.c',
                  'platform/mcu/STM32F4xx/drivers/delays.cpp',
                  'platform/mcu/STM32F4xx/drivers/rtc.c',
                  'platform/mcu/STM32F4xx/drivers/USART3.cpp',
@@ -267,10 +257,15 @@ stm32f405_src = ['platform/mcu/STM32F4xx/boot/startup.cpp',
 stm32f405_inc = ['platform/mcu/CMSIS/Include',
                  'platform/mcu/CMSIS/Device/ST/STM32F4xx/Include',
                  'platform/mcu/STM32F4xx',
-                 'platform/mcu/STM32F4xx/drivers',
-                 'platform/mcu/STM32F4xx/drivers/usb']
+                 'platform/mcu/STM32F4xx/drivers']
 
 stm32f405_def = {'STM32F405xx': '', 'HSE_VALUE':'8000000'}
+
+# USB: TinyUSB's DWC2 driver on the OTG FS port, a virtual serial port on top
+stm32f405_src += tinyusb_device_src + tinyusb_dwc2_src + vcom_tinyusb_src
+stm32f405_src += ['platform/drivers/USB/usb_stm32f4.cpp']
+stm32f405_inc += [tinyusb_inc, 'platform/drivers/USB']
+stm32f405_def += {'CFG_TUSB_MCU': 'OPT_MCU_STM32F4'}
 
 stm32f405_src += miosix_cm4f_src
 stm32f405_inc += miosix_cm4f_inc
