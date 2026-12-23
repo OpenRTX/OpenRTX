@@ -223,6 +223,14 @@ gdx_inc = ['platform/targets/GDx']
 ##
 
 ##
+## Virtual serial port on TinyUSB, for the MCUs running Miosix
+##
+
+vcom_tinyusb_src = ['platform/drivers/USB/tusb_os_miosix.cpp',
+                    'platform/drivers/USB/usb_descriptors.c',
+                    'platform/drivers/USB/vcom_tinyusb.cpp']
+
+##
 ## STM32F405
 ##
 
@@ -325,6 +333,12 @@ stm32h743_inc = ['platform/mcu/CMSIS/Include',
                  'platform/mcu/STM32H7xx/drivers']
 
 stm32h743_def = {'STM32H743xx': '', 'HSE_VALUE':'25000000'}
+
+# USB: TinyUSB's DWC2 driver on the OTG FS port, a virtual serial port on top
+stm32h743_src += tinyusb_device_src + tinyusb_dwc2_src + vcom_tinyusb_src
+stm32h743_src += ['platform/drivers/USB/usb_stm32h7.cpp']
+stm32h743_inc += [tinyusb_inc, 'platform/drivers/USB']
+stm32h743_def += {'CFG_TUSB_MCU': 'OPT_MCU_STM32H7'}
 
 stm32h743_src += miosix_cm7_src
 stm32h743_inc += miosix_cm7_inc
