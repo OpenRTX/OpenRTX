@@ -1351,6 +1351,21 @@ m17_sms_test = executable('m17_sms_test',
                                      'tests/unit/m17_sms.cpp'],
                           kwargs  : unit_test_opts)
 
+# The port on the real TinyUSB stack, against a simulated USB controller
+vcom_tinyusb_test = executable('vcom_tinyusb_test',
+                               sources             : tinyusb_device_src
+                                                   + ['platform/drivers/USB/usb_descriptors.c',
+                                                      'platform/drivers/USB/vcom_tinyusb.cpp',
+                                                      'platform/mcu/x86_64/drivers/delays.c',
+                                                      'tests/unit/vcom_tinyusb.cpp'],
+                               include_directories : unit_test_opts['include_directories']
+                                                   + ['platform/drivers/USB'],
+                               dependencies        : [threads_dep, catch2_dep,
+                                                      declare_dependency(include_directories : tinyusb_inc)],
+                               c_args              : linux_c_args + ['-DCFG_TUSB_MCU=OPT_MCU_STM32F4'],
+                               cpp_args            : linux_cpp_args + ['-DCFG_TUSB_MCU=OPT_MCU_STM32F4'],
+                               link_args           : linux_l_args + ['-Wl,--wrap=tud_cdc_n_write'])
+
 test('M17 Golay Unit Test',   m17_golay_test)
 test('M17 Viterbi Unit Test', m17_viterbi_test)
 test('M17 Demodulator Test',  m17_demodulator_test)
@@ -1379,3 +1394,4 @@ test('M17 Packet OpMode Test', m17_packet_opmode_test)
 test('M17 OpMode PTT Test', m17_opmode_ptt_test)
 test('Messages Test', messages_test)
 test('M17 SMS Source Test', m17_sms_test)
+test('USB Virtual Serial Port Test', vcom_tinyusb_test)
