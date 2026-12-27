@@ -44,6 +44,11 @@ uint8_t interpCalParameter(const freq_t freq, const freq_t *calPoints,
 
 bool freqInBand(const freq_t freq)
 {
+#ifdef PLATFORM_MOD17
+    // No RF stage, hence no band to check the frequency against
+    (void)freq;
+    return true;
+#else
     const hwInfo_t *hwinfo = platform_getHwInfo();
 
     if ((!hwinfo->vhf_band) && (!hwinfo->uhf_band))
@@ -59,6 +64,7 @@ bool freqInBand(const freq_t freq)
         return true;
 
     return false;
+#endif
 }
 
 uint32_t bcdToBin(uint32_t bcd)
