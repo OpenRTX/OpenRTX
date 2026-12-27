@@ -14,6 +14,7 @@
 #include "drivers/GPS/gps_stm32.h"
 #include "core/gps.h"
 
+static pthread_mutex_t nvm_mutex;
 static pthread_mutex_t c6000_mutex;
 static pthread_mutex_t adcMutex;
 
@@ -73,7 +74,7 @@ static void gpsDisable(void *priv)
 }
 
 CUSTOM_SPI_BUS_DEFINE(c6000_spi, spiC6000_func, NULL, &c6000_mutex);
-STM32_SPI_BUS_DEFINE(nvm_spi, SPI1, NULL);
+STM32_SPI_BUS_DEFINE(nvm_spi, SPI1, &nvm_mutex);
 ADC_STM32_DEVICE_DEFINE(adc1, ADC1, &adcMutex, ADC_COUNTS_TO_UV(3300000, 12))
 
 const struct gpsDevice gps =
