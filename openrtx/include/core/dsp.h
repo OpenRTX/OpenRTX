@@ -135,6 +135,59 @@ bool dsp_lowPassDecimate(struct lowPassDecimator *state, int16_t *sample);
  */
 void dsp_lowPassTerminate(struct lowPassDecimator *state);
 
+/**
+ * Data structure holding the state of a low pass interpolator. Set it up with
+ * dsp_lowPassInterpolatorInit() and release it with
+ * dsp_lowPassInterpolatorTerminate(), not with dsp_resetState().
+ */
+struct lowPassInterpolator {
+    void *fir;        ///< Phase filters, owned by the interpolator.
+    uint16_t ratio;   ///< Interpolation ratio, 0 when not set up.
+    uint16_t phase;   ///< Outputs already given for the current input.
+    bool initialized; ///< History primed on the first sample.
+};
+
+/**
+ * Set up a low pass interpolator for an interpolation ratio, allocating its
+ * filters. The first sample after this fills the filters' history, so a
+ * signal starting on a DC level passes without a step. Release the
+ * interpolator with dsp_lowPassInterpolatorTerminate() before setting it up
+ * again.
+ *
+ * The filter has unity gain at DC, -0.7 dB at 0.425 and -6 dB at 0.5 of the
+ * input rate, and at least 49 dB of rejection from 0.625 of the input rate
+ * up, so the images of the input band that a plain sample repetition leaves
+ * are removed. Ratio 6 takes 8 kHz to 48 kHz with 96 taps, 16 per output.
+ *
+ * @param state: pointer to the interpolator state.
+ * @param ratio: interpolation ratio.
+ * @return 0 on success, -ENOTSUP if there is no filter for the ratio or
+ * -ENOMEM if the filters could not be allocated.
+ */
+int dsp_lowPassInterpolatorInit(struct lowPassInterpolator *state,
+                                uint16_t ratio);
+
+/**
+ * Run a single output step of the low pass interpolator. Call it ratio times
+ * for each input sample, passing the same sample every time: the first call
+ * takes it into the filter, and each call returns the next output.
+ *
+ * @param state: pointer to the interpolator state.
+ * @param sample: current input sample.
+ * @return the next output sample, or the input sample if the interpolator is
+ * not set up.
+ */
+int16_t dsp_lowPassInterpolate(struct lowPassInterpolator *state,
+                               int16_t sample);
+
+/**
+ * Release the filters of a low pass interpolator. Safe to call after a failed
+ * dsp_lowPassInterpolatorInit() or more than once.
+ *
+ * @param state: pointer to the interpolator state.
+ */
+void dsp_lowPassInterpolatorTerminate(struct lowPassInterpolator *state);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
