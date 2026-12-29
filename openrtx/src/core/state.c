@@ -167,11 +167,15 @@ void state_init()
     /*
      * A VFO saved by a firmware with wider band limits can lie outside the
      * bands of the radio: the UI then refuses every step from there, yet
-     * nothing stops a transmission on it. Fall back to the default channel.
+     * nothing stops a transmission on it. Fall back to the frequencies of the
+     * default channel and keep the other VFO settings.
      */
     if ((!freqInBand(state.channel.rx_frequency))
-        || (!freqInBand(state.channel.tx_frequency)))
-        state.channel = cps_getDefaultChannel();
+        || (!freqInBand(state.channel.tx_frequency))) {
+        channel_t defaults = cps_getDefaultChannel();
+        state.channel.rx_frequency = defaults.rx_frequency;
+        state.channel.tx_frequency = defaults.tx_frequency;
+    }
 
     /*
      * Initialise remaining fields

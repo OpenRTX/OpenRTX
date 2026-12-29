@@ -60,6 +60,7 @@ uint8_t interpCalParameter(const freq_t freq, const freq_t *calPoints,
  * A target that declares no band at all accepts no frequency: this is a
  * deliberate fault, a reminder that support is needed for radios whose
  * working frequency is not VHF or UHF.
+ * The Module17 is the exception: it has no RF stage and accepts any frequency.
  *
  * @param freq: frequency, in Hz.
  * @return true if the frequency is within one of the bands of the radio.
