@@ -10,28 +10,61 @@ This target is based on the ListenAI CSK6011B (CSK6 family) SoC.
 
 ## Building
 
-For the following commands enter shell with the ListenAI environment
+The C62 is a Zephyr target, built on ListenAI's Zephyr 3.4 fork. The Zephyr
+devcontainer has the toolchain, and sets up the west workspace the first time
+it starts.
+
+### In the devcontainer
+
+In VS Code, run "Dev Containers: Reopen in Container", choose
+"OpenRTX (zephyr)", and in its terminal:
 
 ```bash
-lisa zep exec bash
-````
-
-The C62 is a Zephyr target. It is built via `west` but wrapped through `meson` for convenience:
-
-```bash
-rm -rf build
 meson setup build
 meson compile -C build openrtx_c62
 ```
 
-The build will automatically run `west update --group-filter +csk6` to fetch
-CSK6-specific Zephyr modules (AF, FreeRTOS shims, LSF, URPC) before compiling.
+The same from a host shell, with the
+[devcontainer CLI](https://github.com/devcontainers/cli):
 
-Alternatively, using `west` directly:
+```bash
+config=.devcontainer/zephyr/devcontainer.json
+devcontainer up --workspace-folder . --config $config
+devcontainer exec --workspace-folder . --config $config meson setup build
+devcontainer exec --workspace-folder . --config $config \
+    meson compile -C build openrtx_c62
+```
+
+The images are `build/zephyr/zephyr.bin` and `build/zephyr/dsp_firmware.bin`.
+
+west replaces meson's files in `build`, so `meson compile` works only once
+there. To build again, either start over with `rm -rf build`, or use west
+directly:
 
 ```bash
 west build -b c62 -d build .
 ```
+
+### West workspace
+
+west keeps the Zephyr tree and the ListenAI modules next to this repository,
+not inside it. In the devcontainer, that is the `openrtx-workspace` volume,
+mounted at `/workspaces/openrtx`. It is shared by every checkout, so after
+`west.yml` changes, run `.devcontainer/zephyr/post-create.sh` again.
+
+Without the devcontainer, install the Zephyr SDK 0.16 and west, clone this
+repository into an empty directory, and run in the clone:
+
+```bash
+west init -l .
+west config manifest.group-filter -- +csk6
+west config zephyr.base zephyr-listenai
+west update --narrow --fetch-opt=--depth=1
+pip install -r ../zephyr-listenai/scripts/requirements-base.txt
+```
+
+Without the two options, `west update` downloads the full history of each module,
+which is several hundred megabytes for Zephyr alone.
 
 ### DSP firmware
 
@@ -63,6 +96,10 @@ west build -b c62 -d build . -- -DCONFIG_C62_SWD=y
 ## Flashing
 
 > **Warning:** This may brick your device! Use at your own risk!
+
+Flash with [cskburn](https://github.com/LISTENAI/cskburn), on the host rather
+than in the devcontainer, which has no access to the serial port. The port is
+`/dev/ttyUSB0` below; on macOS, look for it with `ls /dev/cu.*`.
 
 cskburn talks to the boot ROM in burn mode: radio off, hold the lower side
 key, power on, release; the screen stays dark. cskburn resets the radio after

@@ -81,9 +81,15 @@ bash scripts/coverage.sh
 # Requires Zephyr SDK and west; see west.yml for manifest
 west build -b ttwrplus
 python3 scripts/uf2conv.py <binary> -o openrtx_ttwrplus.uf2
+
+# Zephyr/CSK6 build (Retevis C62), in the zephyr devcontainer
+meson setup build
+meson compile -C build openrtx_c62
 ```
 
 The T-TWR Plus (ESP32S3/Xtensa) target uses Zephyr RTOS and CMake instead of Meson cross-compilation. Board definitions live in `platform/targets/ttwrplus/`, and Zephyr configuration is in `platform/mcu/ESP32S3/zephyr.conf`. The `west.yml` manifest pins the Zephyr, MCUboot, and HAL Espressif versions.
+
+The Retevis C62 (CSK6011B/Cortex-M33) target also uses Zephyr, on ListenAI's fork: the `csk6` group in `west.yml`. See `platform/targets/c62/README.md` for the devcontainer, the west workspace and flashing.
 
 ### Python Scripts
 
