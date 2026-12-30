@@ -76,7 +76,67 @@ public:
      */
     void sendTone(const uint32_t freq, const uint8_t deviation);
 
+    /**
+     * Start the FM receive copy: the chip's demodulated FM, at 8 kHz, with
+     * every receive audio filter off. The system interrupt falls each time
+     * FM_COPY_SAMPLES new samples are ready; no other system interrupt is
+     * enabled meanwhile. From RadioFoundry, docs/spec/modem-hrc6000.md 10.6:
+     * https://github.com/radiofoundry/radiofoundry
+     */
+    void startFmCopy();
+
+    /**
+     * Read the FM copy's latest FM_COPY_SAMPLES samples, after a system
+     * interrupt.
+     *
+     * @param samples: destination, FM_COPY_SAMPLES samples.
+     */
+    void readFmCopy(int16_t *samples);
+
+    /**
+     * Stop the FM receive copy and put back the registers startFmCopy()
+     * changed.
+     */
+    void stopFmCopy();
+
+    static constexpr size_t FM_COPY_SAMPLES = 256;  ///< 32 ms at 8 kHz
+
 private:
+
+    /**
+     * Read a block of RAM with 16-bit addressing. The first byte of a read
+     * comes back corrupt, so the read starts one word early and drops it.
+     *
+     * @param opMode: register page.
+     * @param addr: start address.
+     * @param data: destination.
+     * @param len: number of bytes.
+     */
+    void readRam16(const C6000_SpiOpModes opMode, const uint16_t addr,
+                   uint8_t *data, const size_t len)
+    {
+        const uint16_t start  = addr - 2;
+        const uint8_t cmd[3] = {
+            static_cast< uint8_t >(SPI_FLAGS_READ | SPI_FLAGS_EXTD
+                                   | static_cast< uint8_t >(opMode)),
+            static_cast< uint8_t >(start & 0xFF),
+            static_cast< uint8_t >((start >> 8) & 0x07)
+        };
+        uint8_t lead[2];
+
+        ScopedChipSelect cs(uSpi, uCs);
+        spiBus_send(uSpi, cmd, sizeof(cmd));
+        spiBus_receive(uSpi, lead, sizeof(lead));
+        spiBus_receive(uSpi, data, len);
+    }
+
+    /**
+     * Last sample of one of the FM copy's two halves.
+     *
+     * @param half: 0 or 1.
+     * @return the sample.
+     */
+    int16_t fmCopyLastSample(const uint8_t half);
 
     /**
      * Write a register with 16-bit address.
@@ -121,6 +181,11 @@ private:
 
         return value[0];
     }
+
+    static constexpr uint16_t FM_COPY_RAM = 0x030;  ///< Two halves, big endian
+
+    int16_t fmCopyLast[2] = { 0, 0 };   ///< Last sample of each copy half
+    uint8_t fmCopyHalf    = 1;          ///< Copy half read last
 };
 
 #endif /* HRC6000_H */

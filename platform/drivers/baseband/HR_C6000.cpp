@@ -77,3 +77,61 @@ void HR_C6000::sendTone(const uint32_t freq, const uint8_t deviation)
     writeCfgRegister(0x60, 0x00);         // Disable FM transmission
     writeCfgRegister(0x60, 0x80);         // Enable FM transmission, start sending the tone
 }
+
+void HR_C6000::startFmCopy()
+{
+    changeCfgRegister(0x41, 0x00);      // No physical layer slot activity
+    changeCfgRegister(0x36, 0x00);      // FM audio not to the codec
+    changeCfgRegister(0x60, 0x00);      // No transmission
+    changeCfgRegister(0x34, 0x00);      // Receive audio filters off
+    changeCfgRegister(0x10, 0x80);      // FM mode
+    changeCfgRegister(0x81, 0x02);      // Only the copy's system interrupt
+    // FM receive on: bits 1:0 are 01, or 10 for off. The others are the board's
+    changeCfgRegister(0x26, (cfgRegister(0x26) & 0xFC) | 0x01);
+    writeCfgRegister(0x83, 0xFF);       // Clear the flags
+
+    fmCopyLast[0] = fmCopyLastSample(0);
+    fmCopyLast[1] = fmCopyLastSample(1);
+    fmCopyHalf    = 1;
+}
+
+void HR_C6000::readFmCopy(int16_t *samples)
+{
+    writeCfgRegister(0x83, 0x02);       // Clear the copy's flag
+
+    // The flag does not say which half: the one whose last sample changed.
+    // When both or neither did (a steady input), the other one than last time
+    const int16_t now[2]  = { fmCopyLastSample(0), fmCopyLastSample(1) };
+    const bool changed[2] = { now[0] != fmCopyLast[0], now[1] != fmCopyLast[1] };
+    uint8_t half = fmCopyHalf ^ 1;
+    if(changed[0] != changed[1])
+        half = changed[0] ? 0 : 1;
+
+    const size_t bytes = FM_COPY_SAMPLES * sizeof(int16_t);
+    readRam16(C6000_SpiOpModes::DATA, FM_COPY_RAM + half * bytes,
+              reinterpret_cast< uint8_t * >(samples), bytes);
+
+    for(size_t i = 0; i < FM_COPY_SAMPLES; i++)
+        samples[i] = static_cast< int16_t >(__builtin_bswap16(samples[i]));
+
+    fmCopyLast[0] = now[0];
+    fmCopyLast[1] = now[1];
+    fmCopyHalf    = half;
+}
+
+void HR_C6000::stopFmCopy()
+{
+    restoreCfgRegisters();
+    writeCfgRegister(0x83, 0xFF);       // Clear the flags
+}
+
+int16_t HR_C6000::fmCopyLastSample(const uint8_t half)
+{
+    const size_t bytes = FM_COPY_SAMPLES * sizeof(int16_t);
+    uint8_t b[2];
+
+    readRam16(C6000_SpiOpModes::DATA, FM_COPY_RAM + (half + 1) * bytes - 2,
+              b, sizeof(b));
+
+    return static_cast< int16_t >((b[0] << 8) | b[1]);
+}
