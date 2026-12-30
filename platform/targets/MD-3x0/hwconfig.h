@@ -65,6 +65,14 @@ extern const struct Adc adc1;
 /* The HR_C5000 modulates the M17 symbols */
 #define CONFIG_M17_CHIP_MODEM
 
+/*
+ * For a radio with the RF to MCU hardware mod uncomment this directive.
+ *
+ * WARNING: without it a radio with that mod does not receive M17, and with it
+ * a radio without the mod does not.
+ */
+//#define CONFIG_M17_RX_MOD
+
 /* M17 decoded voice gain, as M17 audio is quite low on this radio */
 #define CONFIG_M17_DECODE_GAIN 2
 

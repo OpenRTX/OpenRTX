@@ -37,7 +37,8 @@
 #define AIN_VBAT   GPIOA,1
 #define AIN_MIC    GPIOA,3
 #define AIN_RSSI   GPIOB,0
-#define AIN_RTX    GPIOC,3
+#define AIN_RTX    GPIOC,3 /* 2T/5T: FM discriminator, 300 Hz to 3 kHz */
+#define AIN_QT     GPIOA,2 /* QT_DQT_IN: FM discriminator, below 250 Hz */
 
 /* Channel selection rotary encoder */
 #define CH_SELECTOR_0 GPIOE,14

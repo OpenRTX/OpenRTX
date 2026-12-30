@@ -27,6 +27,10 @@
 #include "C6000_fmcopy.h"
 #endif
 
+#ifdef PLATFORM_MD3x0
+#include "MD3x0_disc.h"
+#endif
+
 
 #define PATH(x,y) ((x << 4) | y)
 
@@ -204,7 +208,11 @@ const struct audioDevice inputDevices[] =
     {&C6000_fmcopy_audio_driver, NULL,                             0,              SOURCE_RTX},
     {&stm32_i2s_audio_driver,    (const void *) STM32_I2S_CKPOL,   0,              SOURCE_MIC},
     #elif defined(PLATFORM_MD3x0)
+    #ifdef CONFIG_M17_RX_MOD
     {&stm32_adc_audio_driver,    (const void *) 13,                STM32_ADC_ADC2, SOURCE_RTX},
+    #else
+    {&MD3x0_disc_audio_driver,   NULL,                             STM32_ADC_ADC2, SOURCE_RTX},
+    #endif
     {&stm32_i2s_audio_driver,    NULL,                             0,              SOURCE_MIC},
     #else
     {&stm32_adc_audio_driver,    (const void *) 13,                STM32_ADC_ADC2, SOURCE_RTX},
@@ -218,6 +226,9 @@ void audio_init()
     gpio_setMode(SPK_MUTE, OUTPUT);
     #ifndef PLATFORM_MD9600
     gpio_setMode(AIN_RTX,      ANALOG);
+    #ifdef PLATFORM_MD3x0
+    gpio_setMode(AIN_QT,       ANALOG);
+    #endif
     gpio_setMode(AUDIO_AMP_EN, OUTPUT);
     #ifndef MDx_ENABLE_SWD
     gpio_setMode(MIC_PWR,      OUTPUT);
