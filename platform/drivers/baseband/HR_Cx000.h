@@ -81,6 +81,21 @@ protected:
 };
 
 /**
+ * Scale one value of the two-point modulation pair (setModAmplitude()),
+ * calibrated for DMR's outer deviation of 1944 Hz, to the 2400 Hz of M17. The
+ * deviation is linear in the pair: measured on an MD-UV390 at 445.975 MHz,
+ * 2400 Hz is at 1.21 times the DMR value.
+ *
+ * @param dmr: calibration value for DMR.
+ * @return the value for M17, at most 255.
+ */
+static inline uint8_t scaleModToM17(const uint8_t dmr)
+{
+    const uint32_t m17 = (dmr * 2400u + 1944u / 2u) / 1944u;
+    return (m17 > UINT8_MAX) ? UINT8_MAX : static_cast< uint8_t >(m17);
+}
+
+/**
  * Generic driver for HR_C5000/HR_C6000 "baseband" chip.
  */
 template< class M >
