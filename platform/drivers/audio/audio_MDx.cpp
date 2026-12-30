@@ -68,7 +68,7 @@ static const struct PwmChannelCfg stm32pwm_cfg =
 #endif
 
 #ifdef CONFIG_M17_CHIP_MODEM
-// HR_C6000 timeslot interrupt, falling edge
+// HR_Cx000 timeslot interrupt, falling edge
 void __attribute__((used)) EXTI0_IRQHandler()
 {
     EXTI->PR = EXTI_PR_PR0;
@@ -76,7 +76,7 @@ void __attribute__((used)) EXTI0_IRQHandler()
 }
 
 /**
- * Route the HR_C6000 timeslot interrupt (DMR_TS_INT, PC0) to EXTI line 0,
+ * Route the HR_Cx000 timeslot interrupt (DMR_TS_INT, PC0) to EXTI line 0,
  * falling edge, and give the chip to the symbol output driver.
  */
 static void symbolsInit(Cx000_SymbolTx *chip)
@@ -120,6 +120,25 @@ static void fmCopyInit()
     EXTI->IMR  |= EXTI_IMR_MR1;
     NVIC_SetPriority(EXTI1_IRQn, 10);
     NVIC_EnableIRQ(EXTI1_IRQn);
+}
+#endif
+
+#ifdef PLATFORM_MD3x0
+static void *audio_thread(void *arg)
+{
+    (void) arg;
+
+    unsigned long long now = getTick();
+
+    while(state.devStatus != SHUTDOWN)
+    {
+        Cx000symbols_task();
+
+        now += 4;
+        sleepUntil(now);
+    }
+
+    return NULL;
 }
 #endif
 
@@ -172,12 +191,21 @@ const struct audioDevice outputDevices[] =
     #endif
 };
 
+/*
+ * On the radios with an HR_Cx000 the microphone comes from the chip's codec.
+ * The HR_C6000 keeps the codec's clock high when idle, the HR_C5000 low
+ * (RadioFoundry, boards/md380/audio_md380.c,
+ * https://github.com/radiofoundry/radiofoundry)
+ */
 const struct audioDevice inputDevices[] =
 {
     {NULL,                       0,                                0,              SOURCE_MCU},
     #if defined(PLATFORM_MDUV3x0) || defined (PLATFORM_DM1701)
     {&C6000_fmcopy_audio_driver, NULL,                             0,              SOURCE_RTX},
     {&stm32_i2s_audio_driver,    (const void *) STM32_I2S_CKPOL,   0,              SOURCE_MIC},
+    #elif defined(PLATFORM_MD3x0)
+    {&stm32_adc_audio_driver,    (const void *) 13,                STM32_ADC_ADC2, SOURCE_RTX},
+    {&stm32_i2s_audio_driver,    NULL,                             0,              SOURCE_MIC},
     #else
     {&stm32_adc_audio_driver,    (const void *) 13,                STM32_ADC_ADC2, SOURCE_RTX},
     {&stm32_adc_audio_driver,    (const void *) 3,                 STM32_ADC_ADC2, SOURCE_MIC},
@@ -222,7 +250,13 @@ void audio_init()
     C6000.init();
     symbolsInit(&C6000);
     fmCopyInit();
+    #endif
 
+    #ifdef PLATFORM_MD3x0
+    symbolsInit(&C5000);
+    #endif
+
+    #ifndef PLATFORM_MD9600
     pthread_attr_t attr;
     pthread_t      thread;
     struct sched_param param;

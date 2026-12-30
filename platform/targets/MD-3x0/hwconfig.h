@@ -11,6 +11,12 @@
 #include "pinmap.h"
 
 #ifdef __cplusplus
+
+// Export the HR_C5000 driver only for C++ sources
+#include "drivers/baseband/HR_C5000.h"
+
+extern HR_C5000 C5000;
+
 extern "C" {
 #endif
 
@@ -56,9 +62,8 @@ extern const struct Adc adc1;
 /* Device supports M17 mode */
 #define CONFIG_M17
 
-/* Microphone audio input */
-#define CONFIG_MIC_GAIN 32
-#define CONFIG_MIC_OVERSAMPLE 8
+/* The HR_C5000 modulates the M17 symbols */
+#define CONFIG_M17_CHIP_MODEM
 
 /* M17 decoded voice gain, as M17 audio is quite low on this radio */
 #define CONFIG_M17_DECODE_GAIN 2

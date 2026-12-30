@@ -431,6 +431,8 @@ endif
 ##
 md3x0_src = ['platform/drivers/CPS/cps_io_native_MD3x0.c',
              'platform/drivers/baseband/SKY72310.c',
+             'platform/drivers/audio/Cx000_symbols.cpp',
+             'platform/drivers/audio/stm32_i2s.cpp',
              'platform/drivers/baseband/radio_MD3x0.cpp',
              'platform/drivers/baseband/HR_C5000_MDx.cpp',
              'platform/drivers/keyboard/keyboard_MD3x.c',
