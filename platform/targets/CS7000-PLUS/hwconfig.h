@@ -23,7 +23,6 @@ extern "C" {
 enum AdcChannels {
     ADC_VOL_CH = 8,    /* PC5  */
     ADC_VBAT_CH = 3,   /* PA6  */
-    ADC_RTX_CH = 15,   /* PA3  */
     ADC_RSSI_CH = 9,   /* PB0  */
     ADC_MIC_CH = 7,    /* PA7  */
     ADC_CTCSS_CH = 14, /* PA2  */
@@ -57,6 +56,9 @@ extern const struct gpsDevice gps;
 
 /* Device supports M17 mode */
 #define CONFIG_M17
+
+/* The HR_C6000 modulates the M17 symbols */
+#define CONFIG_M17_CHIP_MODEM
 
 /* Device has a GPS chip */
 #define CONFIG_GPS

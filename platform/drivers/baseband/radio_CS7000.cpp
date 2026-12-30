@@ -372,8 +372,8 @@ void radio_enableTx()
             break;
 
         case OPMODE_M17:
+            // Sent by the HR_C6000's modem, started by the audio stream
             C6000.disableTones();
-            C6000.startAnalogTx(TxAudioSource::LINE_IN, FmConfig::BW_25kHz);
             break;
 
         default:
@@ -415,6 +415,14 @@ void radio_updateConfiguration()
     // HR_C6000 modulation amplitude
     uint8_t qAmp = interpParameter(config->txFrequency, calData.txCalFreq, calData.txDigitalPathQ);
     uint8_t iAmp = interpParameter(config->txFrequency, calData.txCalFreq, calData.txAnalogPathI);
+
+    // The chip's modem sends M17 symbols as DMR ones, from the DMR pair
+    if(config->opMode == OPMODE_M17)
+    {
+        qAmp = scaleModToM17(interpParameter(config->txFrequency, calData.txCalFreq, calData.txDmrMod2));
+        iAmp = scaleModToM17(interpParameter(config->txFrequency, calData.txCalFreq, calData.txDmrMod1));
+    }
+
     C6000.writeCfgRegister(0x45, qAmp);   // Adjustment of Mod2 amplitude
     C6000.writeCfgRegister(0x46, iAmp);   // Adjustment of Mod1 amplitude
 
