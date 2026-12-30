@@ -137,6 +137,11 @@ void Modulator::invertPhase(const bool status)
 
 void Modulator::symbolsToBaseband()
 {
+    #ifdef CONFIG_M17_CHIP_MODEM
+    const int8_t sign = invPhase ? -1 : 1;
+    for(size_t i = 0; i < symbols.size(); i++)
+        idleBuffer[i] = sign * symbols[i];
+    #else
     memset(idleBuffer, 0x00, FRAME_SAMPLES * sizeof(stream_sample_t));
 
     for(size_t i = 0; i < symbols.size(); i++)
@@ -154,6 +159,7 @@ void Modulator::symbolsToBaseband()
         if(invPhase) elem = 0.0f - elem;    // Invert signal phase
         idleBuffer[i] = static_cast< int16_t >(elem);
     }
+    #endif
 }
 
 #ifndef PLATFORM_LINUX

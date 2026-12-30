@@ -15,6 +15,7 @@
 #include "protocols/M17/PwmCompensator.hpp"
 #include "protocols/M17/Constants.hpp"
 #include "core/audio_path.h"
+#include "hwconfig.h"
 #include <cstdint>
 #include <memory>
 #include <array>
@@ -23,7 +24,9 @@ namespace M17
 {
 
 /**
- * Modulator device for M17 protocol.
+ * Modulator device for M17 protocol. Its output is the RRC-filtered baseband
+ * or, on radios with CONFIG_M17_CHIP_MODEM, one sample per symbol for the
+ * baseband chip to shape and modulate.
  */
 class Modulator
 {
@@ -95,7 +98,11 @@ private:
      */
     void sendBaseband();
 
+    #ifdef CONFIG_M17_CHIP_MODEM
+    static constexpr size_t TX_SAMPLE_RATE     = SYMBOL_RATE;
+    #else
     static constexpr size_t TX_SAMPLE_RATE     = 48000;
+    #endif
     static constexpr size_t SAMPLES_PER_SYMBOL = TX_SAMPLE_RATE / SYMBOL_RATE;
     static constexpr size_t FRAME_SAMPLES      = FRAME_SYMBOLS * SAMPLES_PER_SYMBOL;
 
