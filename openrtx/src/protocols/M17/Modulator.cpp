@@ -38,9 +38,6 @@ void Modulator::init()
     baseband_buffer = std::make_unique< int16_t[] >(2 * FRAME_SAMPLES);
     idleBuffer      = baseband_buffer.get();
     txRunning       = false;
-    #if defined(PLATFORM_MD3x0) || defined(PLATFORM_MDUV3x0)
-    pwmComp.reset();
-    #endif
 }
 
 void Modulator::terminate()
@@ -123,10 +120,6 @@ void Modulator::stop()
     txRunning  = false;
     idleBuffer = baseband_buffer.get();
     audioPath_release(outPath);
-
-    #if defined(PLATFORM_MD3x0) || defined(PLATFORM_MDUV3x0)
-    pwmComp.reset();
-    #endif
 }
 
 void Modulator::invertPhase(const bool status)
@@ -153,9 +146,6 @@ void Modulator::symbolsToBaseband()
     {
         float elem    = static_cast< float >(idleBuffer[i]);
         elem          = M17::rrc_48k(elem * RRC_GAIN) - RRC_OFFSET;
-        #if defined(PLATFORM_MD3x0) || defined(PLATFORM_MDUV3x0)
-        elem          = pwmComp(elem);
-        #endif
         if(invPhase) elem = 0.0f - elem;    // Invert signal phase
         idleBuffer[i] = static_cast< int16_t >(elem);
     }

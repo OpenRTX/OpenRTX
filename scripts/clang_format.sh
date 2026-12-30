@@ -75,7 +75,6 @@ openrtx/include/protocols/M17/Interleaver.hpp
 openrtx/include/protocols/M17/LinkSetupFrame.hpp
 openrtx/include/protocols/M17/Modulator.hpp
 openrtx/include/protocols/M17/Prbs.hpp
-openrtx/include/protocols/M17/PwmCompensator.hpp
 openrtx/include/protocols/M17/StreamFrame.hpp
 openrtx/include/protocols/M17/Synchronizer.hpp
 openrtx/include/protocols/M17/Utils.hpp
