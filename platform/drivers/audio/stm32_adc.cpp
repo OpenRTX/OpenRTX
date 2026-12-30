@@ -262,7 +262,25 @@ static int stm32adc_start(const uint8_t instance, const void *config, struct str
     adc->PCSEL = 1 << channel;
     adc->CR   |= ADC_CR_ADSTART;
     #else
-    adc->SQR3 = (uint32_t) config;
+    const uint32_t inputs = (uint32_t) config;
+    if((inputs & STM32_ADC_PAIR_FLAG) != 0)
+    {
+        /*
+         * Both inputs at each trigger, 84 cycles each for the first not to
+         * leak into the second. No request or sample may be left from the last
+         * run, or the two would come out swapped.
+         */
+        adc->CR2  &= ~(ADC_CR2_DMA | ADC_CR2_ADON);
+        (void) adc->DR;
+        adc->SR    = 0;
+        adc->CR1   = (adc->CR1 & ~ADC_CR1_DISCEN) | ADC_CR1_SCAN;
+        adc->SMPR1 = 0x04924924;
+        adc->SMPR2 = 0x24924924;
+        adc->SQR1  = ADC_SQR1_L_0;
+        adc->CR2  |= ADC_CR2_DMA;
+    }
+
+    adc->SQR3 = inputs & ~STM32_ADC_PAIR_FLAG;
     adc->CR2 |= ADC_CR2_ADON;
     #endif
 

@@ -26,7 +26,10 @@ extern "C" {
  * - instance 1: ADC2
  * - instance 2: ADC3
  *
- * The configuration parameter for each instance is the ADC input number.
+ * The configuration parameter for each instance is the ADC input number or, on
+ * STM32F4 only, a pair of them made with STM32_ADC_PAIR(). With a pair every
+ * sampling period converts the two inputs in a row, and the buffer holds their
+ * samples in turn, first input first: it has to be twice as long.
  */
 
 
@@ -36,6 +39,12 @@ enum Stm32AdcInstance
     STM32_ADC_ADC2,
     STM32_ADC_ADC3,
 };
+
+
+// As in the ADC's SQR3 register, with a mark in one of its reserved bits
+#define STM32_ADC_PAIR_FLAG (1UL << 31)
+#define STM32_ADC_PAIR(first, second) \
+    ((const void *) (STM32_ADC_PAIR_FLAG | ((second) << 5) | (first)))
 
 
 extern const struct audioDriver stm32_adc_audio_driver;
