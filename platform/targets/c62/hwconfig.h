@@ -48,6 +48,9 @@ enum AdcChannels {
 
 #define CONFIG_M17
 
+/* CW, with a paddle on the 3.5 mm jack */
+#define CONFIG_CW
+
 /* Message inbox and M17 SMS. */
 #define CONFIG_MESSAGES
 #define CONFIG_M17_SMS
