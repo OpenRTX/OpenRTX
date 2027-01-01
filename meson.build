@@ -1304,6 +1304,12 @@ band_limits_test = executable('band_limits_test',
                               sources : unit_test_src + ['tests/unit/band_limits.cpp'],
                               kwargs  : unit_test_opts)
 
+input_test = executable('input_test',
+                        sources : ['openrtx/src/core/input.c',
+                                   'tests/unit/input_stubs.c',
+                                   'tests/unit/input.cpp'],
+                        kwargs  : unit_test_opts)
+
 m17_packet_disassembly_test = executable('m17_packet_disassembly_test',
                                          sources : unit_test_src + ['tests/unit/M17_packet_disassembly.cpp'],
                                          kwargs  : unit_test_opts)
@@ -1370,6 +1376,7 @@ test('M17 Baseband Replay Test', m17_replay_test, timeout : 120) # ~40 s in CI w
 test('Ring Buffer Test', ringbuf_test)
 test('RTX TX Disable Test', rtx_tx_disable_test)
 test('Band Limits Test', band_limits_test)
+test('Input Test', input_test)
 test('M17 Packet Disassembly Test', m17_packet_disassembly_test)
 test('M17 Packet Framing Test', m17_packet_framing_test)
 test('M17 SMS Packet Test', m17_sms_packet_test)
