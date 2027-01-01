@@ -73,7 +73,7 @@ void chSelector_init()
 
 void chSelector_terminate()
 {
-    EXTI->IMR &= ~(EXTI_IMR_MR1 | EXTI_IMR_MR14);
+    EXTI->IMR &= ~(EXTI_IMR_MR11 | EXTI_IMR_MR14);
     NVIC_DisableIRQ(EXTI15_10_IRQn);
 }
 
