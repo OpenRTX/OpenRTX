@@ -1310,6 +1310,10 @@ input_test = executable('input_test',
                                    'tests/unit/input.cpp'],
                         kwargs  : unit_test_opts)
 
+chselector_decoder_test = executable('chselector_decoder_test',
+                                     sources : ['tests/unit/chselector_decoder.cpp'],
+                                     kwargs  : unit_test_opts + {'include_directories' : linux_inc + ['platform/drivers/chSelector']})
+
 m17_packet_disassembly_test = executable('m17_packet_disassembly_test',
                                          sources : unit_test_src + ['tests/unit/M17_packet_disassembly.cpp'],
                                          kwargs  : unit_test_opts)
@@ -1377,6 +1381,7 @@ test('Ring Buffer Test', ringbuf_test)
 test('RTX TX Disable Test', rtx_tx_disable_test)
 test('Band Limits Test', band_limits_test)
 test('Input Test', input_test)
+test('Channel Selector Decoder Test', chselector_decoder_test)
 test('M17 Packet Disassembly Test', m17_packet_disassembly_test)
 test('M17 Packet Framing Test', m17_packet_framing_test)
 test('M17 SMS Packet Test', m17_sms_packet_test)

@@ -7,11 +7,11 @@
 #include "interfaces/platform.h"
 #include "peripherals/gpio.h"
 #include "hwconfig.h"
-#include <qdec.h>
 #include "chSelector.h"
+#include "chSelector_decoder.h"
 
-static uint8_t last_state = 0;  /* State storage */
-static int8_t knob_pos    = 0;  /* Knob position */
+static struct chSelectorDecoder decoder; /* Quadrature decoder */
+static int8_t knob_pos = 0;              /* Knob position */
 
 
 /* Name of interrupt handler is mangled for C++ compatibility */
@@ -26,27 +26,8 @@ void _Z20EXTI15_10_IRQHandlerv()
         uint8_t pin_state = (gpio_readPin(CH_SELECTOR_1) << 1)
                           |  gpio_readPin(CH_SELECTOR_0);
 
-        /* Look up next state */
-        uint8_t next_state = HALF_STEP_STATE_TRANSITIONS[last_state][pin_state];
-
-        /* update state for next call */
-        last_state = next_state & QDECODER_STATE_BITMASK;
-
-        /* Mask out events to switch on */
-        uint8_t event = next_state & QDECODER_EVENT_BITMASK;
-
         /* Update knob_pos variable */
-        switch(event)
-        {
-            case QDECODER_EVENT_CW:
-                knob_pos++;
-                break;
-            case QDECODER_EVENT_CCW:
-                knob_pos--;
-                break;
-            default:
-                break;
-        }
+        knob_pos += chSelector_decoderUpdate(&decoder, pin_state);
     }
 }
 
@@ -55,6 +36,9 @@ void chSelector_init()
 {
     gpio_setMode(CH_SELECTOR_0, INPUT_PULL_UP);
     gpio_setMode(CH_SELECTOR_1, INPUT_PULL_UP);
+
+    chSelector_decoderInit(&decoder, (gpio_readPin(CH_SELECTOR_1) << 1)
+                                     | gpio_readPin(CH_SELECTOR_0));
 
     /*
      * Configure GPIO interrupts: encoder signal is on PB11 and PE14
