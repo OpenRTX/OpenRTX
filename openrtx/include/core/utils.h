@@ -56,10 +56,28 @@ uint8_t interpCalParameter(const freq_t freq, const freq_t *calPoints,
                            const uint8_t *param, const uint8_t elems);
 
 /**
+ * Enumeration type for band identification.
+ */
+enum Band {
+    BND_NONE = -1,
+    BND_VHF = 0,
+    BND_UHF = 1,
+};
+
+/**
+ * Get the band a frequency belongs to, given the limits of the bands declared
+ * by the hardware. A target that declares no band at all has no frequency in
+ * a band: this is a deliberate fault, a reminder that support is needed for
+ * radios whose working frequency is not VHF or UHF.
+ *
+ * @param freq: frequency, in Hz.
+ * @return a value from enum Band identifying the band to which the frequency
+ * belongs, BND_NONE if it is in none of them.
+ */
+enum Band getBandFromFrequency(const freq_t freq);
+
+/**
  * Check whether a frequency lies in one of the bands declared by the hardware.
- * A target that declares no band at all accepts no frequency: this is a
- * deliberate fault, a reminder that support is needed for radios whose
- * working frequency is not VHF or UHF.
  *
  * @param freq: frequency, in Hz.
  * @return true if the frequency is within one of the bands of the radio.
