@@ -1300,6 +1300,10 @@ rtx_tx_disable_test = executable('rtx_tx_disable_test',
                                   sources : unit_test_src + ['tests/unit/rtx_tx_disable.cpp'],
                                   kwargs  : unit_test_opts)
 
+band_limits_test = executable('band_limits_test',
+                              sources : unit_test_src + ['tests/unit/band_limits.cpp'],
+                              kwargs  : unit_test_opts)
+
 m17_packet_disassembly_test = executable('m17_packet_disassembly_test',
                                          sources : unit_test_src + ['tests/unit/M17_packet_disassembly.cpp'],
                                          kwargs  : unit_test_opts)
@@ -1365,6 +1369,7 @@ test('Audio Codec Test',     audio_codec_test)
 test('M17 Baseband Replay Test', m17_replay_test, timeout : 120) # ~40 s in CI with coverage
 test('Ring Buffer Test', ringbuf_test)
 test('RTX TX Disable Test', rtx_tx_disable_test)
+test('Band Limits Test', band_limits_test)
 test('M17 Packet Disassembly Test', m17_packet_disassembly_test)
 test('M17 Packet Framing Test', m17_packet_framing_test)
 test('M17 SMS Packet Test', m17_sms_packet_test)
