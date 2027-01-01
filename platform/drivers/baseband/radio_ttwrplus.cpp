@@ -7,7 +7,7 @@
 #include "interfaces/radio.h"
 #include <algorithm>
 #include "pmu.h"
-#include "radioUtils.h"
+#include "core/utils.h"
 #include "drivers/baseband/AT1846S.h"
 #include "drivers/baseband/SA8x8.h"
 

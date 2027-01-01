@@ -12,7 +12,6 @@
 #include "drivers/SPI/spi_mk22.h"
 #include <algorithm>
 #include "core/utils.h"
-#include "radioUtils.h"
 #include "drivers/baseband/HR_C6000.h"
 #include "drivers/baseband/AT1846S.h"
 

@@ -190,7 +190,6 @@ platform/drivers/baseband/HR_Cx000.cpp
 platform/drivers/baseband/HR_Cx000.h
 platform/drivers/baseband/MCP4551.c
 platform/drivers/baseband/SA8x8.c
-platform/drivers/baseband/radioUtils.h
 platform/drivers/baseband/radio_CS7000.cpp
 platform/drivers/baseband/radio_GDx.cpp
 platform/drivers/baseband/radio_MD3x0.cpp
