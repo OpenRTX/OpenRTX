@@ -74,6 +74,10 @@ extern "C" {
 #define DMR_MOSI  GPIOE,4
 #define DMR_MISO  GPIOE,5
 
+/* USB OTG FS */
+#define USB_DN GPIOA,11
+#define USB_DP GPIOA,12
+
 #ifdef __cplusplus
 }
 #endif

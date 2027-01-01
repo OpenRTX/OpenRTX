@@ -6,7 +6,7 @@
 
 #include <stdio.h>
 #include <reent.h>
-#include "drivers/usb_vcom.h"
+#include "interfaces/vcom.h"
 #include "filesystem/file_access.h"
 
 using namespace std;
@@ -24,7 +24,8 @@ int _write_r(struct _reent *ptr, int fd, const void *buf, size_t cnt)
     #ifdef ENABLE_STDIO
     if(fd == STDOUT_FILENO || fd == STDERR_FILENO)
     {
-        return vcom_writeBlock(buf, cnt);
+        vcom_writeBlock(buf, cnt);
+        return cnt;
     }
     #else
     (void) ptr;

@@ -84,20 +84,10 @@ SPDX-License-Identifier = "Apache-2.0" # It's unclear if this older version is a
 
 [[annotations]]
 path = [
-    "platform/mcu/STM32F4xx/drivers/usb/**/*",
     "platform/mcu/CMSIS/Device/ST/STM32F4xx/Source/system_stm32f4xx.c"
 ]
 SPDX-License-Identifier = "LicenseRef-MCD-ST-Liberty-SW-V2"
 SPDX-FileCopyrightText = "2012 STMicroelectronics"
-
-[[annotations]]
-path = [
-    "platform/mcu/MK22FN512xxx12/drivers/usb/**/*",
-    "platform/mcu/MK22FN512xxx12/drivers/usb_vcom.c"
-]
-precedence = "aggregate"
-SPDX-License-Identifier = "BSD-3-Clause"
-SPDX-FileCopyrightText = "Freescale Semiconductor, Inc.; NXP"
 
 [[annotations]]
 path = [
