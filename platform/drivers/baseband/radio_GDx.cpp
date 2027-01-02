@@ -96,6 +96,15 @@ void radio_setOpmode(const enum opmode mode)
             at1846s.setTxDeviation(calData.data[currTxBand].mixGainNarrowband);
             break;
 
+        case OPMODE_M17:
+            gpio_setPin(TX_AUDIO_MUX);               // Microphone to HR_C6000
+            // The bandwidth first, as it connects the AT1846S' microphone
+            // input: DMR mode disconnects it, the HR_C6000 modulates the
+            // reference oscillator
+            at1846s.setBandwidth(AT1846S_BW::_25);
+            at1846s.setOpMode(AT1846S_OpMode::DMR);
+            break;
+
         default:
             break;
     }
@@ -136,6 +145,10 @@ void radio_enableRx()
     at1846s.setFrequency(config->rxFrequency);
     at1846s.setFuncMode(AT1846S_FuncMode::RX);
 
+    // The output also feeds the HR_C6000
+    if(config->opMode == OPMODE_M17)
+        at1846s.unmuteRxOutput();
+
     // Enable RX LNA
     if(currRxBand == BND_VHF)
     {
@@ -172,7 +185,12 @@ void radio_enableTx()
     // Set frequency and enable AT1846S TX
     at1846s.setFrequency(config->txFrequency);
     at1846s.setFuncMode(AT1846S_FuncMode::TX);
-    at1846s.unmuteRxOutput();   // The same bit mutes the mic in TX
+
+    // The same bit mutes the mic in TX, which only FM takes from the AT1846S
+    if(config->opMode == OPMODE_FM)
+        at1846s.unmuteRxOutput();
+    else
+        at1846s.muteRxOutput();
 
     // Set APC voltage
     DAC0->DAT[0].DATH = (apcVoltage >> 8) & 0xFF;
@@ -215,7 +233,10 @@ void radio_disableRtx()
         DAC0->DAT[0].DATL = 0;
     }
 
-    at1846s.disableTone();
+    // Turning the tone off connects the AT1846S' microphone input
+    if(config->opMode == OPMODE_FM)
+        at1846s.disableTone();
+
     at1846s.disableCtcss();
     at1846s.setFuncMode(AT1846S_FuncMode::OFF);
     radioStatus = OFF;
@@ -233,7 +254,9 @@ void radio_updateConfiguration()
      */
     const bandCalData_t *cal = &(calData.data[currRxBand]);
 
-    at1846s.setRxAudioGain(cal->rxDacGain, cal->rxVoiceGain);
+    // The calibrated gain is for FM audio, digital modes have a fixed one
+    if(config->opMode == OPMODE_FM)
+        at1846s.setRxAudioGain(cal->rxDacGain, cal->rxVoiceGain);
 
     if(config->bandwidth == BW_12_5)
     {
@@ -300,6 +323,13 @@ void radio_updateConfiguration()
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.uhfCalPoints,
                                      calData.data[currTxBand].mod1Amplitude, 8);
+    }
+
+    // The chip's modem sends M17 symbols as DMR ones, from the DMR calibration
+    if(config->opMode == OPMODE_M17)
+    {
+        mod1Amp = scaleModToM17(mod1Amp);
+        at1846s.setTxDeviation(calData.data[currTxBand].mixGainNarrowband);
     }
 
     C6000.setModAmplitude(0, mod1Amp);

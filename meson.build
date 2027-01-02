@@ -206,6 +206,8 @@ gdx_src = ['platform/targets/GDx/platform.c',
            'platform/drivers/keyboard/keyboard_GDx.c',
            'platform/drivers/audio/audio_GDx.cpp',
            'platform/drivers/audio/Cx000_dac.cpp',
+           'platform/drivers/audio/Cx000_symbols.cpp',
+           'platform/drivers/audio/C6000_fmcopy.cpp',
            'platform/drivers/SPI/spi_custom.c',
            'platform/drivers/SPI/spi_bitbang.c',
            'platform/drivers/SPI/spi_mk22.c']

@@ -70,6 +70,9 @@
 #define DMR_MOSI  GPIOD,2
 #define DMR_MISO  GPIOD,3
 
+#define DMR_SYS_INT GPIOC,17 /* System interrupt */
+#define DMR_TS_INT  GPIOC,18 /* Timeslot interrupt */
+
 /* HR_C6000 codec, I2S */
 #define I2S_FS GPIOA,16
 #define I2S_CK GPIOA,14

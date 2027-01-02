@@ -13,7 +13,10 @@
 #include "core/state.h"
 #include "drivers/SPI/spi_mk22.h"
 #include "drivers/baseband/HR_C6000.h"
+#include "C6000_fmcopy.h"
 #include "Cx000_dac.h"
+#include "Cx000_symbols.h"
+#include "mk22_i2s.h"
 #include <pthread.h>
 
 static const uint8_t pathCompatibilityMatrix[9][9] =
@@ -32,17 +35,45 @@ static const uint8_t pathCompatibilityMatrix[9][9] =
 
 const struct audioDevice outputDevices[] =
 {
-    {NULL,                    NULL, 0, SINK_MCU},
-    {NULL,                    NULL, 0, SINK_RTX},
-    {&Cx000_dac_audio_driver, NULL, 0, SINK_SPK},
+    {NULL,                        NULL, 0, SINK_MCU},
+    {&Cx000_symbols_audio_driver, NULL, 0, SINK_RTX},
+    {&Cx000_dac_audio_driver,     NULL, 0, SINK_SPK},
 };
 
 const struct audioDevice inputDevices[] =
 {
-    {NULL, NULL, 0, SOURCE_MCU},
-    {NULL, NULL, 0, SOURCE_RTX},
-    {NULL, NULL, 0, SOURCE_MIC},
+    {NULL,                       NULL, 0, SOURCE_MCU},
+    {&C6000_fmcopy_audio_driver, NULL, 0, SOURCE_RTX},
+    {&mk22_i2s_audio_driver,     NULL, 0, SOURCE_MIC},
 };
+
+static constexpr uint32_t pinMask(const void *port, const uint8_t pin)
+{
+    (void) port;
+    return 1u << pin;
+}
+
+// HR_C6000 timeslot and system interrupts, both on port C
+void __attribute__((used)) PORTC_IRQHandler()
+{
+    const uint32_t flags = PORTC->ISFR;
+    PORTC->ISFR = flags;
+
+    if((flags & pinMask(DMR_TS_INT)) != 0)
+        Cx000symbols_timeslotIrq();
+
+    if((flags & pinMask(DMR_SYS_INT)) != 0)
+        C6000fmcopy_systemIrq();
+}
+
+/**
+ * Raise an interrupt at each falling edge of a pin of port C.
+ */
+static void enableFallingIrq(const void *port, const uint8_t pin)
+{
+    gpio_setMode(port, pin, INPUT);
+    PORTC->PCR[pin] |= PORT_PCR_ISF_MASK | PORT_PCR_IRQC(0x0A);
+}
 
 static void *audio_thread(void *arg)
 {
@@ -53,6 +84,7 @@ static void *audio_thread(void *arg)
     while(state.devStatus != SHUTDOWN)
     {
         Cx000dac_task();
+        Cx000symbols_task();
 
         now += 4;
         sleepUntil(now);
@@ -76,6 +108,14 @@ void audio_init()
     spiMk22_init(&c6000_spi, 2, 1, SPI_FLAG_CPHA);  // 60MHz / (5 * 4) = 3MHz
 
     Cx000dac_init(&C6000);          // Initialises the HR_C6000
+    Cx000symbols_init(&C6000);
+    C6000fmcopy_init(&C6000);
+    mk22i2s_init();
+
+    enableFallingIrq(DMR_TS_INT);
+    enableFallingIrq(DMR_SYS_INT);
+    NVIC_SetPriority(PORTC_IRQn, 10);
+    NVIC_EnableIRQ(PORTC_IRQn);
 
     pthread_attr_t attr;
     pthread_t      thread;
@@ -92,6 +132,7 @@ void audio_init()
 void audio_terminate()
 {
     gpio_clearPin(AUDIO_AMP_EN);
+    mk22i2s_terminate();
 }
 
 void audio_connect(const enum AudioSource source, const enum AudioSink sink)
