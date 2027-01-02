@@ -94,14 +94,18 @@ keyboard_t kbd_getKeys()
 
     /* Read channel knob to send KNOB_LEFT and KNOB_RIGHT events */
     int8_t new_pos = platform_getChSelector();
-    if (old_pos != new_pos)
-    {
-        int8_t diff = new_pos - old_pos;
-        if (diff < 0)
-            keys |= KNOB_LEFT;
-        else
-            keys |= KNOB_RIGHT;
-        old_pos = new_pos;
+    int8_t diff = new_pos - old_pos;
+
+    /*
+     * One tick per call: the detents turned since the last call are not
+     * merged into a single event but reported one after the other.
+     */
+    if (diff < 0) {
+        keys |= KNOB_LEFT;
+        old_pos--;
+    } else if (diff > 0) {
+        keys |= KNOB_RIGHT;
+        old_pos++;
     }
 
     /*
