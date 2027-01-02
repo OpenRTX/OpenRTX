@@ -259,7 +259,8 @@ void radio_updateConfiguration()
         at1846s.setRssiThresholds(cal->rssi_HighTsh_Wb, cal->rssi_LowTsh_Wb);
     }
 
-    C6000.writeCfgRegister(0x37, cal->digAudioGain);    // DACDATA gain
+    // Speaker DAC gain: bit 7 applies it, a bigger value is louder
+    C6000.writeCfgRegister(0x37, 0x80 | (cal->digAudioGain & 0x1F));
 
     uint8_t sqlTresh = 0;
     if(currRxBand == BND_VHF)
