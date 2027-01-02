@@ -37,7 +37,8 @@
 #define AIN_VBAT   GPIOA,1
 #define AIN_MIC    GPIOA,3
 #define AIN_RSSI   GPIOB,0
-#define AIN_RTX    GPIOC,3
+#define AIN_RTX    GPIOC,3 /* 2T/5T: FM discriminator, 300 Hz to 3 kHz */
+#define AIN_QT     GPIOA,2 /* QT_DQT_IN: FM discriminator, below 250 Hz */
 
 /* Channel selection rotary encoder */
 #define CH_SELECTOR_0 GPIOE,14
@@ -85,6 +86,12 @@
 #define DMR_MISO  GPIOE,3
 #define DMR_SLEEP GPIOE,6
 #define V_CS      GPIOB,12
+#define DMR_TS_INT GPIOC,0  /* Timeslot interrupt */
+
+/* HR_C5000 codec audio interface, the codec drives the clocks */
+#define I2S3_WS GPIOA,15
+#define I2S3_CK GPIOC,10
+#define I2S3_SD GPIOC,12 /* Microphone, codec to MCU */
 
 /* RTX control */
 #define PLL_PWR   GPIOA,8

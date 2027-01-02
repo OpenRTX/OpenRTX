@@ -16,6 +16,10 @@
 #endif
 
 #ifdef __cplusplus
+/* Export the HR_C6000 driver */
+class HR_C6000;
+extern HR_C6000 C6000;
+
 extern "C" {
 #endif
 
@@ -40,8 +44,11 @@ extern const struct spiBus c6000_spi;
 #define CONFIG_BAT_LIION
 #define CONFIG_BAT_NCELLS 2
 
-/* Microphone audio input */
-#define CONFIG_MIC_GAIN 32
+/* Device supports M17 mode */
+#define CONFIG_M17
+
+/* The HR_C6000 modulates the M17 symbols */
+#define CONFIG_M17_CHIP_MODEM
 
 #ifdef __cplusplus
 }

@@ -53,9 +53,8 @@ extern const struct Adc adc1;
 /* Device supports M17 mode */
 #define CONFIG_M17
 
-/* Microphone audio input */
-#define CONFIG_MIC_GAIN 32
-#define CONFIG_MIC_OVERSAMPLE 8
+/* The HR_C6000 modulates the M17 symbols */
+#define CONFIG_M17_CHIP_MODEM
 
 /*
  * To enable pwm for display backlight dimming uncomment this directive.

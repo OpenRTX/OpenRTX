@@ -75,7 +75,6 @@ openrtx/include/protocols/M17/Interleaver.hpp
 openrtx/include/protocols/M17/LinkSetupFrame.hpp
 openrtx/include/protocols/M17/Modulator.hpp
 openrtx/include/protocols/M17/Prbs.hpp
-openrtx/include/protocols/M17/PwmCompensator.hpp
 openrtx/include/protocols/M17/StreamFrame.hpp
 openrtx/include/protocols/M17/Synchronizer.hpp
 openrtx/include/protocols/M17/Utils.hpp
@@ -159,7 +158,7 @@ platform/drivers/audio/Cx000_dac.cpp
 platform/drivers/audio/Cx000_dac.h
 platform/drivers/audio/MAX9814_Mod17.cpp
 platform/drivers/audio/audio_CS7000.cpp
-platform/drivers/audio/audio_GDx.c
+platform/drivers/audio/audio_GDx.cpp
 platform/drivers/audio/audio_MDx.cpp
 platform/drivers/audio/audio_Mod17.c
 platform/drivers/audio/audio_ttwrplus.c

@@ -52,10 +52,8 @@ void radio_init(const rtxStatus_t *rtxState)
     gpio_clearPin(PA_SEL_SW);
 
     // TODO: keep audio connected to HR_C6000, for volume control
-#ifndef PLATFORM_DM1701
     gpio_setMode(RX_AUDIO_MUX, OUTPUT);
     gpio_setPin(RX_AUDIO_MUX);
-#endif
 
     /*
      * Configure and enable DAC
@@ -202,10 +200,7 @@ void radio_enableTx()
         }
             break;
 
-        case OPMODE_M17:
-            C6000.startAnalogTx(TxAudioSource::LINE_IN, FmConfig::BW_25kHz);
-            break;
-
+        // M17 is sent by the HR_C6000's modem, started by the audio stream
         default:
             break;
     }
@@ -309,6 +304,11 @@ void radio_updateConfiguration()
     // HR_C6000 modulation amplitude
     uint8_t Q = interpCalParameter(config->txFrequency, txCalPoints, qRangeCal,
                                                                      calPoints);
+
+    // The chip's modem sends M17 symbols as DMR ones, from the DMR calibration
+    if(config->opMode == OPMODE_M17)
+        Q = scaleModToM17(Q);
+
     C6000.setModAmplitude(0, Q);
 
     // Set bandwidth, only for analog FM mode

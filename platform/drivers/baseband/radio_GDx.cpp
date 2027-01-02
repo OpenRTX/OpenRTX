@@ -9,7 +9,6 @@
 #include "peripherals/gpio.h"
 #include "calibration/calibInfo_GDx.h"
 #include "hwconfig.h"
-#include "drivers/SPI/spi_mk22.h"
 #include <algorithm>
 #include "core/utils.h"
 #include "drivers/baseband/HR_C6000.h"
@@ -24,7 +23,7 @@ static uint16_t apcVoltage = 0;                  // APC voltage for TX output po
 
 static enum opstatus radioStatus;                // Current operating status
 
-static HR_C6000 C6000(&c6000_spi, { DMR_CS });   // HR_C6000 driver
+HR_C6000 C6000(&c6000_spi, { DMR_CS });          // HR_C6000 driver
 static AT1846S& at1846s = AT1846S::instance();   // AT1846S driver
 
 void radio_init(const rtxStatus_t *rtxState)
@@ -39,7 +38,6 @@ void radio_init(const rtxStatus_t *rtxState)
     gpio_setMode(UHF_LNA_EN, OUTPUT);
     gpio_setMode(VHF_PA_EN,  OUTPUT);
     gpio_setMode(UHF_PA_EN,  OUTPUT);
-    gpio_setMode(RX_AUDIO_MUX, OUTPUT);
     gpio_setMode(TX_AUDIO_MUX, OUTPUT);
 
 
@@ -47,13 +45,7 @@ void radio_init(const rtxStatus_t *rtxState)
     gpio_clearPin(UHF_LNA_EN);      // Turn UHF LNA off
     gpio_clearPin(VHF_PA_EN);       // Turn VHF PA off
     gpio_clearPin(UHF_PA_EN);       // Turn UHF PA off
-    gpio_clearPin(RX_AUDIO_MUX);    // Audio out to HR_C6000
     gpio_clearPin(TX_AUDIO_MUX);    // Audio in to microphone
-
-    gpio_setMode(DMR_CLK,  OUTPUT | ALTERNATE_FUNC(2));
-    gpio_setMode(DMR_MOSI, OUTPUT | ALTERNATE_FUNC(2));
-    gpio_setMode(DMR_MISO, INPUT  | ALTERNATE_FUNC(2));
-    spiMk22_init(&c6000_spi, 2, 3, SPI_FLAG_CPHA);
 
     /*
      * Enable and configure DAC for PA drive control
@@ -70,11 +62,10 @@ void radio_init(const rtxStatus_t *rtxState)
     nvm_readCalibData(&calData);
 
     /*
-     * Enable and configure both AT1846S and HR_C6000, keep AF output disabled
-     * at power on.
+     * Enable and configure the AT1846S, keep AF output disabled at power on.
+     * HR_C6000 is initialized in advance by the audio system.
      */
     at1846s.init();
-    C6000.init();
     radio_disableAfOutput();
 }
 
@@ -94,17 +85,24 @@ void radio_setOpmode(const enum opmode mode)
     switch(mode)
     {
         case OPMODE_FM:
-            gpio_setPin(RX_AUDIO_MUX);              // Audio out to amplifier
             gpio_clearPin(TX_AUDIO_MUX);            // Audio in to microphone
             at1846s.setOpMode(AT1846S_OpMode::FM);
             break;
 
         case OPMODE_DMR:
-            gpio_clearPin(RX_AUDIO_MUX);             // Audio out to HR_C6000
             gpio_setPin(TX_AUDIO_MUX);               // Audio in from HR_C6000
             at1846s.setOpMode(AT1846S_OpMode::DMR);
             at1846s.setBandwidth(AT1846S_BW::_12P5);
             at1846s.setTxDeviation(calData.data[currTxBand].mixGainNarrowband);
+            break;
+
+        case OPMODE_M17:
+            gpio_setPin(TX_AUDIO_MUX);               // Microphone to HR_C6000
+            // The bandwidth first, as it connects the AT1846S' microphone
+            // input: DMR mode disconnects it, the HR_C6000 modulates the
+            // reference oscillator
+            at1846s.setBandwidth(AT1846S_BW::_25);
+            at1846s.setOpMode(AT1846S_OpMode::DMR);
             break;
 
         default:
@@ -147,6 +145,10 @@ void radio_enableRx()
     at1846s.setFrequency(config->rxFrequency);
     at1846s.setFuncMode(AT1846S_FuncMode::RX);
 
+    // The output also feeds the HR_C6000
+    if(config->opMode == OPMODE_M17)
+        at1846s.unmuteRxOutput();
+
     // Enable RX LNA
     if(currRxBand == BND_VHF)
     {
@@ -183,7 +185,12 @@ void radio_enableTx()
     // Set frequency and enable AT1846S TX
     at1846s.setFrequency(config->txFrequency);
     at1846s.setFuncMode(AT1846S_FuncMode::TX);
-    at1846s.unmuteRxOutput();   // The same bit mutes the mic in TX
+
+    // The same bit mutes the mic in TX, which only FM takes from the AT1846S
+    if(config->opMode == OPMODE_FM)
+        at1846s.unmuteRxOutput();
+    else
+        at1846s.muteRxOutput();
 
     // Set APC voltage
     DAC0->DAT[0].DATH = (apcVoltage >> 8) & 0xFF;
@@ -226,7 +233,10 @@ void radio_disableRtx()
         DAC0->DAT[0].DATL = 0;
     }
 
-    at1846s.disableTone();
+    // Turning the tone off connects the AT1846S' microphone input
+    if(config->opMode == OPMODE_FM)
+        at1846s.disableTone();
+
     at1846s.disableCtcss();
     at1846s.setFuncMode(AT1846S_FuncMode::OFF);
     radioStatus = OFF;
@@ -244,7 +254,9 @@ void radio_updateConfiguration()
      */
     const bandCalData_t *cal = &(calData.data[currRxBand]);
 
-    at1846s.setRxAudioGain(cal->rxDacGain, cal->rxVoiceGain);
+    // The calibrated gain is for FM audio, digital modes have a fixed one
+    if(config->opMode == OPMODE_FM)
+        at1846s.setRxAudioGain(cal->rxDacGain, cal->rxVoiceGain);
 
     if(config->bandwidth == BW_12_5)
     {
@@ -259,7 +271,8 @@ void radio_updateConfiguration()
         at1846s.setRssiThresholds(cal->rssi_HighTsh_Wb, cal->rssi_LowTsh_Wb);
     }
 
-    C6000.writeCfgRegister(0x37, cal->digAudioGain);    // DACDATA gain
+    // Speaker DAC gain: bit 7 applies it, a bigger value is louder
+    C6000.writeCfgRegister(0x37, 0x80 | (cal->digAudioGain & 0x1F));
 
     uint8_t sqlTresh = 0;
     if(currRxBand == BND_VHF)
@@ -297,7 +310,7 @@ void radio_updateConfiguration()
                                       calData.data[currTxBand].txHighPower, 8);
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.vhfCalPoints,
-                                     cal->mod1Amplitude, 8);
+                                     calData.data[currTxBand].mod1Amplitude, 8);
     }
     else
     {
@@ -309,7 +322,14 @@ void radio_updateConfiguration()
                                       calData.data[currTxBand].txHighPower, 16);
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.uhfCalPoints,
-                                     cal->mod1Amplitude, 8);
+                                     calData.data[currTxBand].mod1Amplitude, 8);
+    }
+
+    // The chip's modem sends M17 symbols as DMR ones, from the DMR calibration
+    if(config->opMode == OPMODE_M17)
+    {
+        mod1Amp = scaleModToM17(mod1Amp);
+        at1846s.setTxDeviation(calData.data[currTxBand].mixGainNarrowband);
     }
 
     C6000.setModAmplitude(0, mod1Amp);

@@ -29,7 +29,7 @@ static uint8_t txpwr_hi  = 0;                   // APC voltage for TX output pow
 
 static enum opstatus radioStatus;               // Current operating status
 
-static HR_C5000 C5000((const struct spiBus *) &c5000_spi, { DMR_CS });
+HR_C5000 C5000((const struct spiBus *) &c5000_spi, { DMR_CS });
 
 /*
  * Parameters for RSSI voltage (mV) to input power (dBm) conversion.
@@ -169,9 +169,9 @@ void radio_setOpmode(const enum opmode mode)
         case OPMODE_M17:
             gpio_clearPin(DMR_SW);      // Disconnect analog paths for DMR
             gpio_setPin(FM_SW);         // Enable analog RX stage after superhet
-            C5000.fmMode();             // HR_C5000 in FM mode
-            C5000.setInputGain(-3);     // Input gain in dB, found experimentally
-            _setBandwidth(BW_25);       // Set bandwidth to 25kHz for proper deviation
+            C5000.dmrMode();            // The modem's symbols are set up as DMR ones
+            C5000.setInputGain(+3);     // Microphone gain in dB, as per TYT firmware
+            _setBandwidth(BW_25);       // Set bandwidth to 25kHz for reception
             break;
 
         default:
@@ -264,10 +264,7 @@ void radio_enableTx()
         }
             break;
 
-        case OPMODE_M17:
-            C5000.startAnalogTx(TxAudioSource::LINE_IN, FmConfig::BW_25kHz);
-            break;
-
+        // M17 is sent by the HR_C5000's modem, started by the audio stream
         default:
             break;
     }
@@ -329,6 +326,13 @@ void radio_updateConfiguration()
 
     uint8_t I = interpCalParameter(config->txFrequency, calData.txFreq, Ical, 9);
     uint8_t Q = interpCalParameter(config->txFrequency, calData.txFreq, Qcal, 9);
+
+    // The chip's modem sends M17 symbols as DMR ones, from the DMR calibration
+    if(config->opMode == OPMODE_M17)
+    {
+        I = scaleModToM17(I);
+        Q = scaleModToM17(Q);
+    }
 
     C5000.setModAmplitude(I, Q);
 

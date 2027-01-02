@@ -119,6 +119,11 @@ void HR_Cx000< M >::dmrMode()
     writeReg(M::CONFIG, 0x26, 0xFD);
     writeReg(M::CONFIG, 0x64, 0x00);
 
+    // Run the I2S clocks, for the MCU to take the codec's microphone samples.
+    // From RadioFoundry, docs/spec/hardware-md380.md 4.8:
+    // https://github.com/radiofoundry/radiofoundry
+    writeReg(M::CONFIG, 0x36, 0x00);
+
     writeReg(M::AUX,    0x24, 0x00);
     writeReg(M::AUX,    0x25, 0x00);
     writeReg(M::AUX,    0x26, 0x00);

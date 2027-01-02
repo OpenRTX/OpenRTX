@@ -8,6 +8,9 @@
 #include "drivers/SPI/spi_mk22.h"
 #include "hwconfig.h"
 
+// The audio and the RTX threads both use the HR_C6000
+static pthread_mutex_t c6000_mutex;
+
 static const struct spiConfig spiFlashCfg =
 {
     .clk       = { FLASH_CLK },
@@ -18,4 +21,4 @@ static const struct spiConfig spiFlashCfg =
 };
 
 BITBANG_SPI_BUS_DEFINE(nvm_spi, spiFlashCfg, NULL);
-MK22_SPI_BUS_DEFINE(c6000_spi, SPI0, NULL);
+MK22_SPI_BUS_DEFINE(c6000_spi, SPI0, &c6000_mutex);

@@ -14,6 +14,7 @@
 #include "I2C0.h"
 #include <pthread.h>
 #include "drivers/backlight/backlight.h"
+#include "drivers/audio/Cx000_dac.h"
 #include "hwconfig.h"
 
 pthread_mutex_t adc_mutex;
@@ -169,14 +170,12 @@ void platform_ledOff(led_t led)
 
 void platform_beepStart(uint16_t freq)
 {
-    /* TODO */
-
-    (void) freq;
+    Cx000dac_startBeep(freq);
 }
 
 void platform_beepStop()
 {
-    /* TODO */
+    Cx000dac_stopBeep();
 }
 
 const hwInfo_t *platform_getHwInfo()

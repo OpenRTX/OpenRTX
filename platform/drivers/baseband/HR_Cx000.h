@@ -7,11 +7,14 @@
 #ifndef HRCx000_H
 #define HRCx000_H
 
+#include <algorithm>
 #include "peripherals/gpio.h"
 #include "peripherals/spi.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <array>
+#include <bitset>
 
 /**
  * Configuration options for analog FM mode.
@@ -39,10 +42,64 @@ enum class TxAudioSource
 class ScopedChipSelect;
 
 /**
+ * 4FSK symbol transmission of the HR_Cx000 chips, whichever the chip: they
+ * shape and modulate the symbols themselves, in their physical layer mode.
+ */
+class Cx000_SymbolTx
+{
+public:
+
+    static constexpr size_t SYMBOL_SLOT_BYTES = 36;     ///< 144 symbols, 30 ms
+
+    /**
+     * Start sending symbols: both slot buffers hold idle symbols and the
+     * chip's slot clock starts, raising the timeslot interrupt every 30 ms.
+     * Set the modulation amplitudes first: the symbols use the two-point pair
+     * (setModAmplitude()).
+     */
+    virtual void startSymbolTx() = 0;
+
+    /**
+     * Give the chip the symbols of one slot, sent in the slot after a
+     * timeslot interrupt.
+     *
+     * @param interrupt: timeslot interrupts since startSymbolTx(), from 1.
+     * @param symbols: SYMBOL_SLOT_BYTES bytes of dibits, first symbol in the
+     * high bits: +1 is 00, +3 01, -1 10, -3 11.
+     */
+    virtual void writeSymbolSlot(const uint32_t interrupt,
+                                 const uint8_t *symbols) = 0;
+
+    /**
+     * Stop sending symbols and put back the registers startSymbolTx() changed.
+     */
+    virtual void stopSymbolTx() = 0;
+
+protected:
+
+    ~Cx000_SymbolTx() = default;
+};
+
+/**
+ * Scale one value of the two-point modulation pair (setModAmplitude()),
+ * calibrated for DMR's outer deviation of 1944 Hz, to the 2400 Hz of M17. The
+ * deviation is linear in the pair: measured on an MD-UV390 at 445.975 MHz,
+ * 2400 Hz is at 1.21 times the DMR value.
+ *
+ * @param dmr: calibration value for DMR.
+ * @return the value for M17, at most 255.
+ */
+static inline uint8_t scaleModToM17(const uint8_t dmr)
+{
+    const uint32_t m17 = (dmr * 2400u + 1944u / 2u) / 1944u;
+    return (m17 > UINT8_MAX) ? UINT8_MAX : static_cast< uint8_t >(m17);
+}
+
+/**
  * Generic driver for HR_C5000/HR_C6000 "baseband" chip.
  */
 template< class M >
-class HR_Cx000
+class HR_Cx000 : public Cx000_SymbolTx
 {
 public:
 
@@ -208,6 +265,11 @@ public:
         spiBus_send(uSpi, audio, 64);
     }
 
+    void startSymbolTx() override;
+    void writeSymbolSlot(const uint32_t interrupt,
+                         const uint8_t *symbols) override;
+    void stopSymbolTx() override;
+
 private:
 
     /**
@@ -224,6 +286,12 @@ private:
         data[0] = static_cast< uint8_t >(opMode);
         data[1] = addr;
         data[2] = value;
+
+        if(opMode == M::CONFIG)
+        {
+            cfgValues[addr] = value;
+            cfgWritten.set(addr);
+        }
 
         ScopedChipSelect cs(uSpi, uCs);
         spiBus_send(uSpi, data, 3);
@@ -260,9 +328,40 @@ private:
      */
     void sendSequence(const uint8_t *seq, const size_t len)
     {
+        // A sequence is a page, its first register and the values from there
+        if(seq[0] == static_cast< uint8_t >(M::CONFIG))
+        {
+            std::copy(&seq[2], &seq[len], &cfgValues[seq[1]]);
+            for(size_t i = 2; i < len; i++)
+                cfgWritten.set(seq[1] + i - 2);
+        }
+
         ScopedChipSelect cs(uSpi, uCs);
         spiBus_send(uSpi, seq, len);
     }
+
+    /**
+     * Write a block of RAM.
+     *
+     * @param opMode: register page.
+     * @param addr: start address.
+     * @param data: bytes to write.
+     * @param len: number of bytes.
+     */
+    void writeRam(const M opMode, const uint8_t addr, const uint8_t *data,
+                  const size_t len)
+    {
+        const uint8_t cmd[2] = { static_cast< uint8_t >(opMode), addr };
+
+        ScopedChipSelect cs(uSpi, uCs);
+        spiBus_send(uSpi, cmd, sizeof(cmd));
+        spiBus_send(uSpi, data, len);
+    }
+
+    /**
+     * Registers of the symbol transmission that only one of the chips needs.
+     */
+    void setupSymbolTx();
 
     /**
      * Set the FM TX soft limiter, which caps the peak deviation, for the
@@ -292,8 +391,62 @@ protected:
         SPI_FLAGS_EXTD = 0x40,    ///< Use 16-bit addressing (HR_C6000 only)
     };
 
+    /**
+     * Get the value of a configuration register: the one last written to it,
+     * as some registers read back otherwise (0x10, 0x34 and 0x81 on the
+     * HR_C6000), or the one read if it never was.
+     *
+     * @param reg: register number.
+     * @return value of the register.
+     */
+    uint8_t cfgRegister(const uint8_t reg)
+    {
+        return cfgWritten.test(reg) ? cfgValues[reg] : readCfgRegister(reg);
+    }
+
+    /**
+     * Write a configuration register for the time of an operating mode: its
+     * value from before comes back with restoreCfgRegisters().
+     *
+     * @param reg: register number.
+     * @param value: new register value.
+     */
+    void changeCfgRegister(const uint8_t reg, const uint8_t value)
+    {
+        if(changedCount < changedRegs.size())
+            changedRegs[changedCount++] = { reg, cfgRegister(reg) };
+
+        writeReg(M::CONFIG, reg, value);
+    }
+
+    /**
+     * Put back the registers written with changeCfgRegister(), last one first.
+     */
+    void restoreCfgRegisters()
+    {
+        while(changedCount > 0)
+        {
+            changedCount--;
+            writeReg(M::CONFIG, changedRegs[changedCount].reg,
+                     changedRegs[changedCount].value);
+        }
+    }
+
     const struct spiBus *uSpi;
     const struct gpioPin uCs;
+
+private:
+
+    struct CfgRegister
+    {
+        uint8_t reg;
+        uint8_t value;
+    };
+
+    std::array< uint8_t, 256 >   cfgValues;     ///< Configuration registers as written
+    std::bitset< 256 >           cfgWritten;    ///< Which of them were written
+    std::array< CfgRegister, 8 > changedRegs;   ///< To put back after a mode
+    size_t                       changedCount = 0;
 };
 
 /**

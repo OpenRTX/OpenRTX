@@ -91,11 +91,9 @@ void OpMode_M17::update(rtxStatus_t *const status, const bool newCfg)
     (void)newCfg;
 #if defined(PLATFORM_MD3x0) || defined(PLATFORM_MDUV3x0)
     //
-    // Invert TX phase for all MDx models.
     // Invert RX phase for MD-3x0 VHF and MD-UV3x0 radios.
     //
     const hwInfo_t *hwinfo = platform_getHwInfo();
-    invertTxPhase = true;
     if (hwinfo->vhf_band == 1)
         invertRxPhase = true;
     else
@@ -106,10 +104,7 @@ void OpMode_M17::update(rtxStatus_t *const status, const bool newCfg)
     //
     invertTxPhase = (mod17CalData.bb_tx_invert == 1) ? true : false;
     invertRxPhase = (mod17CalData.bb_rx_invert == 1) ? true : false;
-#elif defined(PLATFORM_CS7000) || defined(PLATFORM_CS7000P)
-    invertTxPhase = true;
 #elif defined(PLATFORM_DM1701)
-    invertTxPhase = true;
     invertRxPhase = true;
 #endif
 

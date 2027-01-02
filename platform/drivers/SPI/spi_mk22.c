@@ -57,11 +57,11 @@ int spiMk22_init(const struct spiBus *bus, const uint8_t pbr, const uint8_t br,
               | SPI_MCR_DIS_TXF_MASK // Disable TX FIFO
               | SPI_MCR_HALT_MASK;   // Stop transfers
 
+    // No delays around each byte: they are for the SPI's own chip select lines,
+    // not used here
     spi->CTAR[0] = SPI_CTAR_FMSZ(7)  // 8bit frame size
-                 | SPI_CTAR_PBR(pbr) // CLK prescaler divide by 5
-                 | SPI_CTAR_BR(br)   // CLK scaler divide by 8
-                 | SPI_CTAR_PCSSCK(1) | SPI_CTAR_PASC(1) | SPI_CTAR_CSSCK(4)
-                 | SPI_CTAR_ASC(4);
+                 | SPI_CTAR_PBR(pbr) // CLK prescaler
+                 | SPI_CTAR_BR(br);  // CLK scaler
 
     if ((flags & SPI_FLAG_CPOL) != 0)
         spi->CTAR[0] |= SPI_CTAR_CPOL_MASK;
