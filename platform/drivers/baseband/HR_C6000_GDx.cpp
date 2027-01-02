@@ -120,6 +120,7 @@ void HR_Cx000< M >::init()
     writeReg(M::CONFIG, 0xE5, 0x1A);   // CODEC Default Setting
     writeReg(M::CONFIG, 0x40, 0xC3);   // Enable DMR Tx, DMR Rx, Passive Timing, Normal mode
     writeReg(M::CONFIG, 0x41, 0x40);   // Receive during next timeslot
+    writeReg(M::CONFIG, 0x00, 0x3F);   // Reset DMR protocol and physical layer
 }
 
 template< class M >
