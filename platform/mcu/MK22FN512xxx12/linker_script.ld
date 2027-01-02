@@ -70,8 +70,19 @@ SECTIONS
         /* Startup code must go at address 0 */
         KEEP(*(.isr_vector))
 
-        *(.text)
-        *(.text.*)
+        /* The excluded files run from RAM, see .data */
+        *(EXCLUDE_FILE(*src_kiss_fft.c.o *src_kiss_fftr.c.o *src_quantise.c.o
+                       *src_sine.c.o *lib_a-ef_pow.o *lib_a-wf_pow.o
+                       *lib_a-sf_finite.o *lib_a-ef_sqrt.o *lib_a-wf_sqrt.o
+                       *lib_a-ef_rem_pio2.o *lib_a-kf_cos.o *lib_a-kf_sin.o
+                       *lib_a-sf_cos.o *lib_a-sf_sin.o *M17_Demodulator.cpp.o
+                       *M17_FrameDecoder.cpp.o *C6000_fmcopy.cpp.o) .text)
+        *(EXCLUDE_FILE(*src_kiss_fft.c.o *src_kiss_fftr.c.o *src_quantise.c.o
+                       *src_sine.c.o *lib_a-ef_pow.o *lib_a-wf_pow.o
+                       *lib_a-sf_finite.o *lib_a-ef_sqrt.o *lib_a-wf_sqrt.o
+                       *lib_a-ef_rem_pio2.o *lib_a-kf_cos.o *lib_a-kf_sin.o
+                       *lib_a-sf_cos.o *lib_a-sf_sin.o *M17_Demodulator.cpp.o
+                       *M17_FrameDecoder.cpp.o *C6000_fmcopy.cpp.o) .text.*)
         *(.gnu.linkonce.t.*)
         /* these sections for thumb interwork? */
         *(.glue_7)
@@ -147,6 +158,31 @@ SECTIONS
     .data : ALIGN(8)
     {
         _data = .;
+        /*
+         * Code of the busiest loops: at 120MHz the flash needs five clock
+         * cycles per access, too slow to decode speech in real time. At the
+         * start of the RAM it is on the code bus, with no wait states.
+         */
+        /* Codec2 */
+        *src_kiss_fft.c.o(.text .text.*)
+        *src_kiss_fftr.c.o(.text .text.*)
+        *src_quantise.c.o(.text .text.*)
+        *src_sine.c.o(.text .text.*)
+        /* The math functions it calls the most */
+        *lib_a-ef_pow.o(.text .text.*)
+        *lib_a-wf_pow.o(.text .text.*)
+        *lib_a-sf_finite.o(.text .text.*)
+        *lib_a-ef_sqrt.o(.text .text.*)
+        *lib_a-wf_sqrt.o(.text .text.*)
+        *lib_a-ef_rem_pio2.o(.text .text.*)
+        *lib_a-kf_cos.o(.text .text.*)
+        *lib_a-kf_sin.o(.text .text.*)
+        *lib_a-sf_cos.o(.text .text.*)
+        *lib_a-sf_sin.o(.text .text.*)
+        /* M17 receive */
+        *M17_Demodulator.cpp.o(.text .text.*)
+        *M17_FrameDecoder.cpp.o(.text .text.*)
+        *C6000_fmcopy.cpp.o(.text .text.*)
         *(.data)
         *(.data.*)
         *(.gnu.linkonce.d.*)
