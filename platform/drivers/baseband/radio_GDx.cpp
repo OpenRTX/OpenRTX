@@ -297,7 +297,7 @@ void radio_updateConfiguration()
                                       calData.data[currTxBand].txHighPower, 8);
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.vhfCalPoints,
-                                     cal->mod1Amplitude, 8);
+                                     calData.data[currTxBand].mod1Amplitude, 8);
     }
     else
     {
@@ -309,7 +309,7 @@ void radio_updateConfiguration()
                                       calData.data[currTxBand].txHighPower, 16);
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.uhfCalPoints,
-                                     cal->mod1Amplitude, 8);
+                                     calData.data[currTxBand].mod1Amplitude, 8);
     }
 
     C6000.setModAmplitude(0, mod1Amp);
