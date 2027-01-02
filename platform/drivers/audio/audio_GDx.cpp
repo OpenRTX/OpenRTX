@@ -73,7 +73,7 @@ void audio_init()
     gpio_setMode(DMR_CLK,  OUTPUT | ALTERNATE_FUNC(2));
     gpio_setMode(DMR_MOSI, OUTPUT | ALTERNATE_FUNC(2));
     gpio_setMode(DMR_MISO, INPUT  | ALTERNATE_FUNC(2));
-    spiMk22_init(&c6000_spi, 2, 3, SPI_FLAG_CPHA);
+    spiMk22_init(&c6000_spi, 2, 1, SPI_FLAG_CPHA);  // 60MHz / (5 * 4) = 3MHz
 
     Cx000dac_init(&C6000);          // Initialises the HR_C6000
 
