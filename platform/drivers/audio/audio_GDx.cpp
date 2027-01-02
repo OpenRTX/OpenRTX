@@ -7,9 +7,14 @@
 #include "interfaces/audio.h"
 #include "peripherals/gpio.h"
 #include "interfaces/radio.h"
+#include "interfaces/delays.h"
 #include "hwconfig.h"
-
-#define PATH(x,y) ((x << 4) | y)
+#include "core/threads.h"
+#include "core/state.h"
+#include "drivers/SPI/spi_mk22.h"
+#include "drivers/baseband/HR_C6000.h"
+#include "Cx000_dac.h"
+#include <pthread.h>
 
 static const uint8_t pathCompatibilityMatrix[9][9] =
 {
@@ -27,22 +32,61 @@ static const uint8_t pathCompatibilityMatrix[9][9] =
 
 const struct audioDevice outputDevices[] =
 {
-    {NULL, 0, 0, SINK_MCU},
-    {NULL, 0, 0, SINK_RTX},
-    {NULL, 0, 0, SINK_SPK},
+    {NULL,                    NULL, 0, SINK_MCU},
+    {NULL,                    NULL, 0, SINK_RTX},
+    {&Cx000_dac_audio_driver, NULL, 0, SINK_SPK},
 };
 
 const struct audioDevice inputDevices[] =
 {
-    {NULL, 0, 0, SINK_MCU},
-    {NULL, 0, 0, SINK_RTX},
-    {NULL, 0, 0, SINK_SPK},
+    {NULL, NULL, 0, SOURCE_MCU},
+    {NULL, NULL, 0, SOURCE_RTX},
+    {NULL, NULL, 0, SOURCE_MIC},
 };
+
+static void *audio_thread(void *arg)
+{
+    (void) arg;
+
+    unsigned long long now = getTick();
+
+    while(state.devStatus != SHUTDOWN)
+    {
+        Cx000dac_task();
+
+        now += 4;
+        sleepUntil(now);
+    }
+
+    Cx000dac_terminate();
+
+    return NULL;
+}
 
 void audio_init()
 {
     gpio_setMode(AUDIO_AMP_EN, OUTPUT);
+    gpio_setMode(RX_AUDIO_MUX, OUTPUT);
     gpio_clearPin(AUDIO_AMP_EN);
+    gpio_clearPin(RX_AUDIO_MUX);    // AT1846S to HR_C6000 to speaker
+
+    gpio_setMode(DMR_CLK,  OUTPUT | ALTERNATE_FUNC(2));
+    gpio_setMode(DMR_MOSI, OUTPUT | ALTERNATE_FUNC(2));
+    gpio_setMode(DMR_MISO, INPUT  | ALTERNATE_FUNC(2));
+    spiMk22_init(&c6000_spi, 2, 3, SPI_FLAG_CPHA);
+
+    Cx000dac_init(&C6000);          // Initialises the HR_C6000
+
+    pthread_attr_t attr;
+    pthread_t      thread;
+    struct sched_param param;
+
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, AUDIO_THREAD_STKSIZE);
+
+    param.sched_priority = THREAD_PRIO_RT;
+    pthread_attr_setschedparam(&attr, &param);
+    pthread_create(&thread, &attr, audio_thread, NULL);
 }
 
 void audio_terminate()
@@ -52,19 +96,35 @@ void audio_terminate()
 
 void audio_connect(const enum AudioSource source, const enum AudioSink sink)
 {
-    if(PATH(source, sink) == PATH(SOURCE_RTX, SINK_SPK))
+    if(sink != SINK_SPK)
+        return;
+
+    // FM audio comes from the AT1846S, the MCU's from the HR_C6000
+    // TODO: HR_C6000 output for RTX to speaker in DMR mode
+    if(source == SOURCE_RTX)
     {
+        gpio_setPin(RX_AUDIO_MUX);
         radio_enableAfOutput();
-        gpio_setPin(AUDIO_AMP_EN);
     }
+    else
+    {
+        gpio_clearPin(RX_AUDIO_MUX);
+    }
+
+    gpio_setPin(AUDIO_AMP_EN);
 }
 
 void audio_disconnect(const enum AudioSource source, const enum AudioSink sink)
 {
-    if(PATH(source, sink) == PATH(SOURCE_RTX, SINK_SPK))
+    if(sink != SINK_SPK)
+        return;
+
+    gpio_clearPin(AUDIO_AMP_EN);
+
+    if(source == SOURCE_RTX)
     {
-        gpio_clearPin(AUDIO_AMP_EN);
         radio_disableAfOutput();
+        gpio_clearPin(RX_AUDIO_MUX);
     }
 }
 

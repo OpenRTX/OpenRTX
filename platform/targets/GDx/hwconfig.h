@@ -16,6 +16,10 @@
 #endif
 
 #ifdef __cplusplus
+/* Export the HR_C6000 driver */
+class HR_C6000;
+extern HR_C6000 C6000;
+
 extern "C" {
 #endif
 

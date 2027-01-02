@@ -9,7 +9,6 @@
 #include "peripherals/gpio.h"
 #include "calibration/calibInfo_GDx.h"
 #include "hwconfig.h"
-#include "drivers/SPI/spi_mk22.h"
 #include <algorithm>
 #include "core/utils.h"
 #include "drivers/baseband/HR_C6000.h"
@@ -24,7 +23,7 @@ static uint16_t apcVoltage = 0;                  // APC voltage for TX output po
 
 static enum opstatus radioStatus;                // Current operating status
 
-static HR_C6000 C6000(&c6000_spi, { DMR_CS });   // HR_C6000 driver
+HR_C6000 C6000(&c6000_spi, { DMR_CS });          // HR_C6000 driver
 static AT1846S& at1846s = AT1846S::instance();   // AT1846S driver
 
 void radio_init(const rtxStatus_t *rtxState)
@@ -39,7 +38,6 @@ void radio_init(const rtxStatus_t *rtxState)
     gpio_setMode(UHF_LNA_EN, OUTPUT);
     gpio_setMode(VHF_PA_EN,  OUTPUT);
     gpio_setMode(UHF_PA_EN,  OUTPUT);
-    gpio_setMode(RX_AUDIO_MUX, OUTPUT);
     gpio_setMode(TX_AUDIO_MUX, OUTPUT);
 
 
@@ -47,13 +45,7 @@ void radio_init(const rtxStatus_t *rtxState)
     gpio_clearPin(UHF_LNA_EN);      // Turn UHF LNA off
     gpio_clearPin(VHF_PA_EN);       // Turn VHF PA off
     gpio_clearPin(UHF_PA_EN);       // Turn UHF PA off
-    gpio_clearPin(RX_AUDIO_MUX);    // Audio out to HR_C6000
     gpio_clearPin(TX_AUDIO_MUX);    // Audio in to microphone
-
-    gpio_setMode(DMR_CLK,  OUTPUT | ALTERNATE_FUNC(2));
-    gpio_setMode(DMR_MOSI, OUTPUT | ALTERNATE_FUNC(2));
-    gpio_setMode(DMR_MISO, INPUT  | ALTERNATE_FUNC(2));
-    spiMk22_init(&c6000_spi, 2, 3, SPI_FLAG_CPHA);
 
     /*
      * Enable and configure DAC for PA drive control
@@ -70,11 +62,10 @@ void radio_init(const rtxStatus_t *rtxState)
     nvm_readCalibData(&calData);
 
     /*
-     * Enable and configure both AT1846S and HR_C6000, keep AF output disabled
-     * at power on.
+     * Enable and configure the AT1846S, keep AF output disabled at power on.
+     * HR_C6000 is initialized in advance by the audio system.
      */
     at1846s.init();
-    C6000.init();
     radio_disableAfOutput();
 }
 
@@ -94,13 +85,11 @@ void radio_setOpmode(const enum opmode mode)
     switch(mode)
     {
         case OPMODE_FM:
-            gpio_setPin(RX_AUDIO_MUX);              // Audio out to amplifier
             gpio_clearPin(TX_AUDIO_MUX);            // Audio in to microphone
             at1846s.setOpMode(AT1846S_OpMode::FM);
             break;
 
         case OPMODE_DMR:
-            gpio_clearPin(RX_AUDIO_MUX);             // Audio out to HR_C6000
             gpio_setPin(TX_AUDIO_MUX);               // Audio in from HR_C6000
             at1846s.setOpMode(AT1846S_OpMode::DMR);
             at1846s.setBandwidth(AT1846S_BW::_12P5);
