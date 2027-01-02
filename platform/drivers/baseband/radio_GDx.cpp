@@ -259,7 +259,8 @@ void radio_updateConfiguration()
         at1846s.setRssiThresholds(cal->rssi_HighTsh_Wb, cal->rssi_LowTsh_Wb);
     }
 
-    C6000.writeCfgRegister(0x37, cal->digAudioGain);    // DACDATA gain
+    // Speaker DAC gain: bit 7 applies it, a bigger value is louder
+    C6000.writeCfgRegister(0x37, 0x80 | (cal->digAudioGain & 0x1F));
 
     uint8_t sqlTresh = 0;
     if(currRxBand == BND_VHF)
@@ -297,7 +298,7 @@ void radio_updateConfiguration()
                                       calData.data[currTxBand].txHighPower, 8);
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.vhfCalPoints,
-                                     cal->mod1Amplitude, 8);
+                                     calData.data[currTxBand].mod1Amplitude, 8);
     }
     else
     {
@@ -309,7 +310,7 @@ void radio_updateConfiguration()
                                       calData.data[currTxBand].txHighPower, 16);
 
         mod1Amp = interpCalParameter(config->txFrequency, calData.uhfCalPoints,
-                                     cal->mod1Amplitude, 8);
+                                     calData.data[currTxBand].mod1Amplitude, 8);
     }
 
     C6000.setModAmplitude(0, mod1Amp);
