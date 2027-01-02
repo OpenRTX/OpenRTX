@@ -13,12 +13,21 @@ static long long keyTs[KBD_NUM_KEYS]; // Timestamp of each keypress
 static uint32_t longPressSent;        // Flags to manage long-press events
 static keyboard_t prevKeys = 0;       // Previous keyboard status
 
+#define KBD_KNOB_MASK (KNOB_LEFT | KNOB_RIGHT)
+
 bool input_scanKeyboard(kbd_msg_t *msg)
 {
     msg->value = 0;
     bool kbd_event = false;
 
-    keyboard_t keys = kbd_getKeys();
+    /*
+     * A knob tick is reported by the driver in the poll where it happened,
+     * it is not a key that stays pressed: keep it out of the key state, or
+     * ticks in consecutive polls would look like a held key and be lost.
+     */
+    keyboard_t raw = kbd_getKeys();
+    keyboard_t keys = raw & ~KBD_KNOB_MASK;
+    keyboard_t knob = raw & KBD_KNOB_MASK;
     long long now = getTick();
 
     // The key status has changed
@@ -39,8 +48,9 @@ bool input_scanKeyboard(kbd_msg_t *msg)
         msg->keys = keys;
         kbd_event = true;
     }
-    // Some key is kept pressed
-    else if (keys != 0) {
+    // Some key is kept pressed. A long-press is not mixed with a knob tick,
+    // it is reported in the first poll without one.
+    else if ((keys != 0) && (knob == 0)) {
         // Check for saved timestamp to trigger long-presses
         for (uint8_t k = 0; k < KBD_NUM_KEYS; k++) {
             keyboard_t mask = 1 << k;
@@ -54,6 +64,12 @@ bool input_scanKeyboard(kbd_msg_t *msg)
                 longPressSent |= mask;
             }
         }
+    }
+
+    // Every knob tick is an event, together with the keys being held
+    if (knob != 0) {
+        msg->keys = keys | knob;
+        kbd_event = true;
     }
 
     prevKeys = keys;

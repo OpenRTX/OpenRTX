@@ -12,6 +12,11 @@
 #include "interfaces/platform.h"
 #include "hwconfig.h"
 
+#ifdef CONFIG_KNOB_ABSOLUTE
+/* The knob reports an absolute position, from 1 to KNOB_POSITIONS */
+#define KNOB_POSITIONS 16
+#endif
+
 static int8_t old_pos = 0;
 
 void kbd_init()
@@ -45,23 +50,34 @@ keyboard_t kbd_getKeys()
 
     /* Read channel knob to send KNOB_LEFT and KNOB_RIGHT events */
     int8_t new_pos = platform_getChSelector();
-    if (old_pos != new_pos)
-    {
-        int8_t diff = new_pos - old_pos;
-        if (diff < 0)
-            keys |= KNOB_LEFT;
-        else if (diff > 0)
-            keys |= KNOB_RIGHT;
-        else
-        {
-            if (old_pos < 0)
-                keys |= KNOB_LEFT;
-            else
-                keys |= KNOB_RIGHT;
-        }
-        old_pos = new_pos;
+    int8_t diff = new_pos - old_pos;
+
+#ifdef CONFIG_KNOB_ABSOLUTE
+    /* The position wraps around: take the short way, so 16 -> 1 is one tick */
+    if (diff > (KNOB_POSITIONS / 2))
+        diff -= KNOB_POSITIONS;
+    else if (diff < -(KNOB_POSITIONS / 2))
+        diff += KNOB_POSITIONS;
+#endif
+
+    /*
+     * One tick per call: the detents turned since the last call are not
+     * merged into a single event but reported one after the other.
+     */
+    if (diff < 0) {
+        keys |= KNOB_LEFT;
+        old_pos--;
+    } else if (diff > 0) {
+        keys |= KNOB_RIGHT;
+        old_pos++;
     }
 
+#ifdef CONFIG_KNOB_ABSOLUTE
+    if (old_pos > KNOB_POSITIONS)
+        old_pos = 1;
+    else if (old_pos < 1)
+        old_pos = KNOB_POSITIONS;
+#endif
 
     /*
      * The row lines are in common with the display, so we have to configure
